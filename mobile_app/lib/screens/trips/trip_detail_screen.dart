@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+
 import 'dart:math' as math;
+
 import '../../core/constants/app_colors.dart';
 import '../../services/trip_service.dart';
 import '../../services/map_booking_service.dart';
@@ -58,8 +60,12 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
         if (mounted && data != null) {
           setState(() {
             _routeMapData = data;
-            _pickupStop ??= (data.pickupStops.isNotEmpty ? data.pickupStops.first : null);
-            _dropoffStop ??= (data.dropoffStops.isNotEmpty ? data.dropoffStops.first : null);
+            _pickupStop ??= (data.pickupStops.isNotEmpty
+                ? data.pickupStops.first
+                : null);
+            _dropoffStop ??= (data.dropoffStops.isNotEmpty
+                ? data.dropoffStops.first
+                : null);
           });
         }
       }
@@ -92,7 +98,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(
+      locale: 'vi_VN',
+      symbol: 'đ',
+      decimalDigits: 0,
+    );
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -101,7 +111,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
         elevation: 0,
         centerTitle: false,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19, color: AppColors.textPrimary),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 19,
+            color: AppColors.textPrimary,
+          ),
           onPressed: () => context.pop(),
         ),
         title: const Text(
@@ -157,7 +171,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                               alignment: Alignment.center,
                               child: Text(
                                 trip.companyName.isNotEmpty
-                                    ? trip.companyName.substring(0, math.min(2, trip.companyName.length)).toUpperCase()
+                                    ? trip.companyName
+                                          .substring(
+                                            0,
+                                            math.min(
+                                              2,
+                                              trip.companyName.length,
+                                            ),
+                                          )
+                                          .toUpperCase()
                                     : 'TR',
                                 style: const TextStyle(
                                   color: AppColors.primary,
@@ -182,7 +204,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                   const SizedBox(height: 4),
                                   Row(
                                     children: [
-                                      const Icon(Icons.star_rounded, color: AppColors.warning, size: 16),
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        color: AppColors.warning,
+                                        size: 16,
+                                      ),
                                       const SizedBox(width: 4),
                                       const Text(
                                         '4.8',
@@ -208,7 +234,9 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                             ),
                             StatusBadge(
                               label: 'Còn ${trip.availableSeats} chỗ',
-                              type: trip.availableSeats <= 5 ? BadgeType.warning : BadgeType.success,
+                              type: trip.availableSeats <= 5
+                                  ? BadgeType.warning
+                                  : BadgeType.success,
                             ),
                           ],
                         ),
@@ -247,16 +275,24 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                             const SizedBox(height: 16),
                             _buildTimelineStep(
                               time: trip.departureTime,
-                              station: _pickupStop?.name ?? trip.departureStation,
-                              address: _pickupStop?.address ?? 'Bến xe ${trip.departureStation}',
+                              station:
+                                  _pickupStop?.name ?? trip.departureStation,
+                              address:
+                                  _pickupStop?.address ??
+                                  'Bến xe ${trip.departureStation}',
                               isFirst: true,
                               isLast: false,
                               color: AppColors.primary,
                             ),
                             _buildTimelineStep(
-                              time: trip.arrivalTime.isNotEmpty ? trip.arrivalTime : 'Dự kiến',
-                              station: _dropoffStop?.name ?? trip.arrivalStation,
-                              address: _dropoffStop?.address ?? 'Bến xe ${trip.arrivalStation}',
+                              time: trip.arrivalTime.isNotEmpty
+                                  ? trip.arrivalTime
+                                  : 'Dự kiến',
+                              station:
+                                  _dropoffStop?.name ?? trip.arrivalStation,
+                              address:
+                                  _dropoffStop?.address ??
+                                  'Bến xe ${trip.arrivalStation}',
                               isFirst: false,
                               isLast: true,
                               color: AppColors.success,
@@ -283,10 +319,22 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceAround,
                               children: [
-                                _buildAmenity(Icons.wifi_rounded, 'WiFi tốc độ cao'),
-                                _buildAmenity(Icons.ac_unit_rounded, 'Điều hòa'),
-                                _buildAmenity(Icons.water_drop_outlined, 'Khăn & Nước'),
-                                _buildAmenity(Icons.usb_rounded, 'Cổng sạc USB'),
+                                _buildAmenity(
+                                  Icons.wifi_rounded,
+                                  'WiFi tốc độ cao',
+                                ),
+                                _buildAmenity(
+                                  Icons.ac_unit_rounded,
+                                  'Điều hòa',
+                                ),
+                                _buildAmenity(
+                                  Icons.water_drop_outlined,
+                                  'Khăn & Nước',
+                                ),
+                                _buildAmenity(
+                                  Icons.usb_rounded,
+                                  'Cổng sạc USB',
+                                ),
                               ],
                             ),
                           ],
@@ -332,7 +380,9 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  border: const Border(top: BorderSide(color: AppColors.border)),
+                  border: const Border(
+                    top: BorderSide(color: AppColors.border),
+                  ),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.textPrimary.withValues(alpha: 0.04),
@@ -374,13 +424,20 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                         icon: Icons.event_seat_rounded,
                         width: 160,
                         height: 48,
-                        onPressed: () => context.push('/seat_selection', extra: {
-                          'trip': trip,
-                          'pickup': _pickupStop != null ? '${_pickupStop!.name} (${_pickupStop!.address})' : null,
-                          'dropoff': _dropoffStop != null ? '${_dropoffStop!.name} (${_dropoffStop!.address})' : null,
-                          'pickup_station_id': _pickupStop?.id,
-                          'dropoff_station_id': _dropoffStop?.id,
-                        }),
+                        onPressed: () => context.push(
+                          '/seat_selection',
+                          extra: {
+                            'trip': trip,
+                            'pickup': _pickupStop != null
+                                ? '${_pickupStop!.name} (${_pickupStop!.address})'
+                                : null,
+                            'dropoff': _dropoffStop != null
+                                ? '${_dropoffStop!.name} (${_dropoffStop!.address})'
+                                : null,
+                            'pickup_station_id': _pickupStop?.id,
+                            'dropoff_station_id': _dropoffStop?.id,
+                          },
+                        ),
                       ),
                     ],
                   ),
@@ -490,10 +547,13 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   }
 
   Widget _buildMap(Trip trip) {
-    final depCoords = _pickupStop?.coordinates ?? _getCoords(trip.departureStation);
-    final arrCoords = _dropoffStop?.coordinates ?? _getCoords(trip.arrivalStation);
+    final depCoords =
+        _pickupStop?.coordinates ?? _getCoords(trip.departureStation);
+    final arrCoords =
+        _dropoffStop?.coordinates ?? _getCoords(trip.arrivalStation);
 
-    final polylinePoints = _routeMapData != null && _routeMapData!.polyline.isNotEmpty
+    final polylinePoints =
+        _routeMapData != null && _routeMapData!.polyline.isNotEmpty
         ? _routeMapData!.polyline
         : <LatLng>[depCoords, arrCoords];
 
@@ -532,7 +592,8 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+              urlTemplate:
+                  'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
               subdomains: const ['0', '1', '2', '3'],
               userAgentPackageName: 'com.nhom5.vexemobile',
               maxZoom: 20,
@@ -564,7 +625,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white, width: 2),
                     ),
-                    child: const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 17),
+                    child: const Icon(
+                      Icons.directions_bus_rounded,
+                      color: Colors.white,
+                      size: 17,
+                    ),
                   ),
                 ),
                 Marker(
@@ -577,7 +642,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white, width: 2),
                     ),
-                    child: const Icon(Icons.location_on_rounded, color: Colors.white, size: 18),
+                    child: const Icon(
+                      Icons.location_on_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   ),
                 ),
               ],
@@ -599,7 +668,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.fullscreen_rounded, size: 16, color: AppColors.primary),
+                  Icon(
+                    Icons.fullscreen_rounded,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
                   SizedBox(width: 4),
                   Text(
                     'Xem bản đồ lớn',
@@ -648,14 +721,19 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                   icon: const Icon(Icons.edit_location_alt_rounded, size: 14),
                   label: Text(
                     hasStops ? 'Đổi trạm' : 'Chọn trạm',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
               ),
@@ -681,15 +759,31 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                   children: [
                     const Text(
                       'Điểm đón khách:',
-                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      _pickupStop != null ? _pickupStop!.name : 'Bến xe ${trip.departureStation} (Mặc định)',
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                      _pickupStop != null
+                          ? _pickupStop!.name
+                          : 'Bến xe ${trip.departureStation} (Mặc định)',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                     if (_pickupStop != null && _pickupStop!.address.isNotEmpty)
-                      Text(_pickupStop!.address, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                      Text(
+                        _pickupStop!.address,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -699,7 +793,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             padding: EdgeInsets.only(left: 4),
             child: SizedBox(
               height: 12,
-              child: VerticalDivider(width: 1, thickness: 1, color: AppColors.border),
+              child: VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: AppColors.border,
+              ),
             ),
           ),
           Row(
@@ -721,15 +819,32 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                   children: [
                     const Text(
                       'Điểm trả khách:',
-                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      _dropoffStop != null ? _dropoffStop!.name : 'Bến xe ${trip.arrivalStation} (Mặc định)',
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                      _dropoffStop != null
+                          ? _dropoffStop!.name
+                          : 'Bến xe ${trip.arrivalStation} (Mặc định)',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                    if (_dropoffStop != null && _dropoffStop!.address.isNotEmpty)
-                      Text(_dropoffStop!.address, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    if (_dropoffStop != null &&
+                        _dropoffStop!.address.isNotEmpty)
+                      Text(
+                        _dropoffStop!.address,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                   ],
                 ),
               ),

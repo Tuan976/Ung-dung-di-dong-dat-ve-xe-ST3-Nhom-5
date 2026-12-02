@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../services/trip_service.dart';
 import '../../services/map_booking_service.dart';
@@ -43,15 +44,18 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
   void _loadTrips() {
     _futureTrips = context.read<TripService>().searchTrips(
-          from: widget.from,
-          to: widget.to,
-          date: widget.date,
-        );
+      from: widget.from,
+      to: widget.to,
+      date: widget.date,
+    );
   }
 
   Future<void> _checkMapStrategy() async {
     try {
-      final s = await MapBookingService().getRouteStrategy(from: widget.from, to: widget.to);
+      final s = await MapBookingService().getRouteStrategy(
+        from: widget.from,
+        to: widget.to,
+      );
       if (mounted) {
         setState(() => _strategy = s);
       }
@@ -69,7 +73,11 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(
+      locale: 'vi_VN',
+      symbol: 'đ',
+      decimalDigits: 0,
+    );
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -84,7 +92,11 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                 children: [
                   IconButton(
                     onPressed: () => context.pop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19, color: AppColors.textPrimary),
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 19,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                   Expanded(
                     child: Column(
@@ -105,7 +117,11 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                             ),
                             const Padding(
                               padding: EdgeInsets.symmetric(horizontal: 6),
-                              child: Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.primary),
+                              child: Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 16,
+                                color: AppColors.primary,
+                              ),
                             ),
                             Flexible(
                               child: Text(
@@ -141,16 +157,25 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                       },
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.primaryLight,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                          ),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.map_outlined, size: 15, color: AppColors.primary),
+                            Icon(
+                              Icons.map_outlined,
+                              size: 15,
+                              color: AppColors.primary,
+                            ),
                             SizedBox(width: 4),
                             Text(
                               'Bản đồ',
@@ -174,15 +199,24 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
             if (widget.pickupStop != null || widget.dropoffStop != null)
               Container(
                 margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceWarm,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.25),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.place_rounded, size: 20, color: AppColors.primary),
+                    const Icon(
+                      Icons.place_rounded,
+                      size: 20,
+                      color: AppColors.primary,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -224,7 +258,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
                     );
                   }
                   if (snapshot.hasError) {
@@ -255,10 +291,13 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                       final trip = trips[index];
                       final isLowSeat = trip.availableSeats <= 5;
                       return AppCard(
-                        onTap: () => context.push('/trip/${trip.id}', extra: {
-                          'pickup_stop': widget.pickupStop,
-                          'dropoff_stop': widget.dropoffStop,
-                        }),
+                        onTap: () => context.push(
+                          '/trip/${trip.id}',
+                          extra: {
+                            'pickup_stop': widget.pickupStop,
+                            'dropoff_stop': widget.dropoffStop,
+                          },
+                        ),
                         padding: const EdgeInsets.all(16),
                         child: Column(
                           children: [
@@ -282,7 +321,8 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         trip.companyName,
@@ -306,7 +346,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                                 ),
                                 StatusBadge(
                                   label: 'Còn ${trip.availableSeats} chỗ',
-                                  type: isLowSeat ? BadgeType.warning : BadgeType.success,
+                                  type: isLowSeat
+                                      ? BadgeType.warning
+                                      : BadgeType.success,
                                 ),
                               ],
                             ),
@@ -314,16 +356,22 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
                             // Middle: Departure & Arrival Timeline
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.surfaceSecondary,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.borderLight),
+                                border: Border.all(
+                                  color: AppColors.borderLight,
+                                ),
                               ),
                               child: Row(
                                 children: [
                                   Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         trip.departureTime,
@@ -346,7 +394,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                                   ),
                                   Expanded(
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
                                       child: Column(
                                         children: [
                                           Row(
@@ -403,7 +453,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
                                       Text(
-                                        trip.arrivalTime.isNotEmpty ? trip.arrivalTime : '--:--',
+                                        trip.arrivalTime.isNotEmpty
+                                            ? trip.arrivalTime
+                                            : '--:--',
                                         style: const TextStyle(
                                           color: AppColors.textPrimary,
                                           fontSize: 20,
@@ -454,14 +506,19 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                                 SizedBox(
                                   height: 40,
                                   child: ElevatedButton(
-                                    onPressed: () => context.push('/trip/${trip.id}', extra: {
-                                      'pickup_stop': widget.pickupStop,
-                                      'dropoff_stop': widget.dropoffStop,
-                                    }),
+                                    onPressed: () => context.push(
+                                      '/trip/${trip.id}',
+                                      extra: {
+                                        'pickup_stop': widget.pickupStop,
+                                        'dropoff_stop': widget.dropoffStop,
+                                      },
+                                    ),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppColors.primary,
                                       foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                      ),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
                                       ),

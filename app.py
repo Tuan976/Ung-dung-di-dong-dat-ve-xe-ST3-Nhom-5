@@ -26,11 +26,6 @@ app = Flask(__name__,
             static_url_path='/static', 
             template_folder=template_dir)
 
-# --- TEST CỰC MẠNH: ĐẶT NGAY ĐẦU APP ---
-@app.route('/api/test-now')
-def test_now():
-    return jsonify({'message': 'Day dung la file app.py chung ta dang sua!', 'path': __file__})
-
 # Cấu hình CORS chuẩn: Cho phép tất cả để test local không bị chặn
 CORS(app, resources={r"/api/*": {"origins": "*", "allow_headers": "*"}}, supports_credentials=False)
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-key-123')
