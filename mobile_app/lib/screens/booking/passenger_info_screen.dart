@@ -11,7 +11,7 @@ import '../../widgets/shared_components.dart';
 
 class PassengerInfoScreen extends StatefulWidget {
   final Trip trip;
-  final String seat;
+  final List<String> seats;
   final String? initialPickup;
   final String? initialDropoff;
   final String? pickupStationId;
@@ -20,7 +20,7 @@ class PassengerInfoScreen extends StatefulWidget {
   const PassengerInfoScreen({
     super.key,
     required this.trip,
-    required this.seat,
+    required this.seats,
     this.initialPickup,
     this.initialDropoff,
     this.pickupStationId,
@@ -97,9 +97,9 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
     setState(() => _isBooking = true);
 
     try {
-      final booking = await context.read<BookingService>().createBooking(
+      final bookings = await context.read<BookingService>().createMultipleBookings(
         tripId: widget.trip.id,
-        seatNumber: widget.seat,
+        seatNumbers: widget.seats,
         passengerName: _nameController.text.trim(),
         passengerPhone: _phoneController.text.trim(),
         pickupPoint: _selectedPickup,
@@ -108,16 +108,18 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
         dropoffStationId: widget.dropoffStationId,
       );
 
+      final firstBooking = bookings.first;
       SmartBoardingService.instance.notifyPaymentPending(
-        ticketCode: booking.ticketCode,
+        ticketCode: bookings.map((b) => b.ticketCode).join(', '),
         routeName: widget.trip.routeName,
-        seatNumber: widget.seat,
-        expiresAt: booking.expiresAt,
+        seatNumber: widget.seats.join(', '),
+        expiresAt: firstBooking.expiresAt,
       );
 
       if (!mounted) return;
       context.pushReplacement('/payment', extra: {
-        'booking': booking,
+        'booking': firstBooking,
+        'bookings': bookings,
         'trip': widget.trip,
       });
     } on BookingConflictException catch (e) {
@@ -310,7 +312,9 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
                             ),
                           ),
                           StatusBadge(
-                            label: 'Ghế ${widget.seat}',
+                            label: widget.seats.length > 1
+                                ? '${widget.seats.length} ghế: ${widget.seats.join(', ')}'
+                                : 'Ghế ${widget.seats.first}',
                             type: BadgeType.primary,
                           ),
                         ],
@@ -442,9 +446,9 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
-                            'Tổng thanh toán',
-                            style: TextStyle(
+                          Text(
+                            'Tổng thanh toán (${widget.seats.length} ghế)',
+                            style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
@@ -452,7 +456,7 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            fmt.format(widget.trip.price),
+                            fmt.format(widget.trip.price * widget.seats.length),
                             style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 20,

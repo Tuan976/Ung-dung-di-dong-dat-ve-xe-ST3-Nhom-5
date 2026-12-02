@@ -179,14 +179,18 @@ class AppRouter {
               final extra = state.extra as Map<String, dynamic>?;
               if (extra == null) return const HomeScreen();
               final trip = extra['trip'] as Trip;
-              final seat = extra['seat'] as String;
+              final rawSeats = extra['seats'];
+              final seats = rawSeats is List && rawSeats.isNotEmpty
+                  ? rawSeats.map((e) => e.toString()).toList()
+                  : [if (extra['seat'] != null) extra['seat'].toString()];
+              if (seats.isEmpty) return const HomeScreen();
               final pickup = extra['pickup'] as String?;
               final dropoff = extra['dropoff'] as String?;
               final pickupStationId = extra['pickup_station_id'] as String?;
               final dropoffStationId = extra['dropoff_station_id'] as String?;
               return PassengerInfoScreen(
                 trip: trip,
-                seat: seat,
+                seats: seats,
                 initialPickup: pickup,
                 initialDropoff: dropoff,
                 pickupStationId: pickupStationId,
@@ -199,9 +203,17 @@ class AppRouter {
             builder: (context, state) {
               final extra = state.extra as Map<String, dynamic>?;
               if (extra == null) return const HomeScreen();
-              final booking = extra['booking'] as Booking;
+              final rawBookings = extra['bookings'];
+              final bookings = rawBookings is List<Booking> && rawBookings.isNotEmpty
+                  ? rawBookings
+                  : [if (extra['booking'] is Booking) extra['booking'] as Booking];
+              if (bookings.isEmpty) return const HomeScreen();
               final trip = extra['trip'] as Trip;
-              return BookingConfirmationScreen(booking: booking, trip: trip);
+              return BookingConfirmationScreen(
+                booking: bookings.first,
+                bookings: bookings,
+                trip: trip,
+              );
             },
           ),
           GoRoute(
@@ -209,9 +221,17 @@ class AppRouter {
             builder: (context, state) {
               final extra = state.extra as Map<String, dynamic>?;
               if (extra == null) return const HomeScreen();
-              final booking = extra['booking'] as Booking;
+              final rawBookings = extra['bookings'];
+              final bookings = rawBookings is List<Booking> && rawBookings.isNotEmpty
+                  ? rawBookings
+                  : [if (extra['booking'] is Booking) extra['booking'] as Booking];
+              if (bookings.isEmpty) return const HomeScreen();
               final trip = extra['trip'] as Trip;
-              return PaymentScreen(booking: booking, trip: trip);
+              return PaymentScreen(
+                booking: bookings.first,
+                bookings: bookings,
+                trip: trip,
+              );
             },
           ),
           GoRoute(

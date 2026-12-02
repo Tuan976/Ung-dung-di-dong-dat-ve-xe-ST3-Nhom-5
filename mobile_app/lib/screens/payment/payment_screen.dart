@@ -16,9 +16,18 @@ import '../../widgets/shared_components.dart';
 
 class PaymentScreen extends StatefulWidget {
   final Booking booking;
+  final List<Booking>? bookings;
   final Trip trip;
 
-  const PaymentScreen({super.key, required this.booking, required this.trip});
+  const PaymentScreen({
+    super.key,
+    required this.booking,
+    this.bookings,
+    required this.trip,
+  });
+
+  List<Booking> get allBookings =>
+      (bookings != null && bookings!.isNotEmpty) ? bookings! : [booking];
 
   @override
   State<PaymentScreen> createState() => _PaymentScreenState();
@@ -53,7 +62,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _error = null;
     });
     try {
-      final data = await context.read<BookingService>().createPayment(widget.booking.id);
+      final bookingIds = widget.allBookings.map((b) => b.id).toList();
+      final data = await context.read<BookingService>().createPaymentForBookings(bookingIds);
       if (mounted) {
         setState(() {
           _paymentData = data;
@@ -105,10 +115,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
             ? '${widget.trip.departureTime} - ${widget.trip.departureDate}'
             : 'Giờ khởi hành';
         await SmartBoardingService.instance.notifyTicketConfirmed(
-          ticketCode: widget.booking.ticketCode,
+          ticketCode: widget.allBookings.map((b) => b.ticketCode).join(', '),
           routeName: widget.trip.routeName,
           departureTime: depTimeStr,
-          seatNumber: widget.booking.seatNumber,
+          seatNumber: widget.allBookings.map((b) => b.seatNumber).join(', '),
         );
         Booking fullBooking = widget.booking;
         try {
@@ -121,6 +131,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         if (mounted) {
           context.pushReplacement('/booking_confirmation', extra: {
             'booking': widget.booking,
+            'bookings': widget.allBookings,
             'trip': widget.trip,
           });
         }
@@ -187,7 +198,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
   @override
   Widget build(BuildContext context) {
     final fmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
-    final amount = _paymentData?['amount'] ?? widget.booking.ticketPrice ?? widget.trip.price;
+    final calculatedTotal = widget.allBookings.fold<num>(
+      0,
+      (sum, b) => sum + (b.ticketPrice > 0 ? b.ticketPrice : widget.trip.price),
+    );
+    final rawAmount = _paymentData?['amount'];
+    final num amount = (rawAmount is num && rawAmount >= calculatedTotal)
+        ? rawAmount
+        : calculatedTotal;
     final isMock = _paymentData?['is_mock'] == true;
     final checkoutUrl = _paymentData?['checkout_url'];
 
@@ -352,10 +370,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Ticket Code Pill
+                      // Ticket Code Pill(s)
                       InkWell(
                         onTap: () {
-                          Clipboard.setData(ClipboardData(text: widget.booking.ticketCode));
+                          final allCodes = widget.allBookings.map((b) => b.ticketCode).join(', ');
+                          Clipboard.setData(ClipboardData(text: allCodes));
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text('Đã sao chép mã đặt vé'),
@@ -376,12 +395,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             children: [
                               const Icon(Icons.confirmation_number_outlined, size: 15, color: AppColors.primary),
                               const SizedBox(width: 6),
-                              Text(
-                                'Mã vé: ${widget.booking.ticketCode}',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
+                              Flexible(
+                                child: Text(
+                                  widget.allBookings.length > 1
+                                      ? 'Mã vé (${widget.allBookings.length}): ${widget.allBookings.map((b) => b.ticketCode).join(', ')}'
+                                      : 'Mã vé: ${widget.booking.ticketCode}',
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -412,13 +436,20 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Khởi hành & Ghế:', style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5)),
                           Text(
-                            '${widget.trip.departureTime} • Ghế ${widget.booking.seatNumber}',
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                            'Khởi hành & Ghế (${widget.allBookings.length}):',
+                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '${widget.trip.departureTime} • Ghế ${widget.allBookings.map((b) => b.seatNumber).join(', ')}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],

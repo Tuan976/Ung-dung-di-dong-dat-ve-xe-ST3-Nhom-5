@@ -41,6 +41,97 @@ class BookingService {
     }
   }
 
+  Future<List<Booking>> createMultipleBookings({
+    required int tripId,
+    required List<String> seatNumbers,
+    required String passengerName,
+    required String passengerPhone,
+    String? pickupPoint,
+    String? dropoffPoint,
+    String? pickupStationId,
+    String? dropoffStationId,
+  }) async {
+    if (seatNumbers.isEmpty) {
+      throw Exception('Vui lòng chọn ít nhất 1 ghế');
+    }
+    if (seatNumbers.length > 5) {
+      throw Exception('Mỗi đơn chỉ được đặt tối đa 5 ghế');
+    }
+
+    try {
+      final response = await _apiClient.post('/bookings', data: {
+        'trip_id': tripId,
+        'seat_number': seatNumbers.first,
+        'seat_numbers': seatNumbers,
+        'passenger_name': passengerName,
+        'passenger_phone': passengerPhone,
+        if (pickupPoint != null) 'pickup_point': pickupPoint,
+        if (dropoffPoint != null) 'dropoff_point': dropoffPoint,
+        if (pickupStationId != null) 'pickup_station_id': pickupStationId,
+        if (dropoffStationId != null) 'dropoff_station_id': dropoffStationId,
+      });
+
+      if (response.data['success'] == true) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final rawBookings = data['bookings'];
+        if (rawBookings is List && rawBookings.isNotEmpty) {
+          return rawBookings.map((item) {
+            final map = Map<String, dynamic>.from(item as Map);
+            return Booking.fromCreateResponse(
+              map,
+              seatNumber: (map['seat_number'] ?? seatNumbers.first).toString(),
+              passengerName: passengerName,
+              passengerPhone: passengerPhone,
+            );
+          }).toList();
+        }
+
+        // Fallback cho backend phiên bản cũ chỉ xử lý 1 ghế mỗi request
+        final created = <Booking>[
+          Booking.fromCreateResponse(
+            data,
+            seatNumber: seatNumbers.first,
+            passengerName: passengerName,
+            passengerPhone: passengerPhone,
+          ),
+        ];
+
+        for (final extraSeat in seatNumbers.skip(1)) {
+          try {
+            final next = await createBooking(
+              tripId: tripId,
+              seatNumber: extraSeat,
+              passengerName: passengerName,
+              passengerPhone: passengerPhone,
+              pickupPoint: pickupPoint,
+              dropoffPoint: dropoffPoint,
+              pickupStationId: pickupStationId,
+              dropoffStationId: dropoffStationId,
+            );
+            created.add(next);
+          } catch (e) {
+            // Hủy các ghế đã giữ trước đó nếu 1 ghế trong đơn bị lỗi trùng
+            for (final b in created) {
+              try {
+                await cancelBooking(b.id);
+              } catch (_) {}
+            }
+            rethrow;
+          }
+        }
+        return created;
+      }
+      throw Exception(response.data['message'] ?? 'Đặt vé thất bại');
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        throw BookingConflictException(
+          e.response?.data['message'] ?? 'Một trong các ghế bạn chọn vừa được người khác đặt. Vui lòng chọn ghế khác.',
+        );
+      }
+      throw Exception(e.response?.data['message'] ?? 'Lỗi kết nối mạng');
+    }
+  }
+
   Future<Booking> createBooking({
     required int tripId,
     required String seatNumber,
@@ -91,8 +182,15 @@ class BookingService {
   }
 
   Future<Map<String, dynamic>> createPayment(int bookingId) async {
+    return createPaymentForBookings([bookingId]);
+  }
+
+  Future<Map<String, dynamic>> createPaymentForBookings(List<int> bookingIds) async {
     try {
-      final response = await _apiClient.post('/payments/create', data: {'booking_id': bookingId});
+      final response = await _apiClient.post('/payments/create', data: {
+        'booking_id': bookingIds.first,
+        'booking_ids': bookingIds,
+      });
       if (response.data['success'] == true) {
         return response.data['data'];
       }

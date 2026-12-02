@@ -28,9 +28,11 @@ class SeatSelectionScreen extends StatefulWidget {
 }
 
 class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
+  static const int _maxSeats = 5;
+
   late Trip _trip;
   bool _isLoading = false;
-  String? _selectedSeat;
+  final List<String> _selectedSeats = [];
 
   @override
   void initState() {
@@ -49,18 +51,22 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
     try {
       final updatedTrip = await context.read<TripService>().getTripDetails(_trip.id);
       if (!mounted) return;
+      final conflicts = _selectedSeats.where((s) => updatedTrip.bookedSeats.contains(s)).toList();
       setState(() {
         _trip = updatedTrip;
-        if (_selectedSeat != null && _trip.bookedSeats.contains(_selectedSeat)) {
-          _selectedSeat = null;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ghế bạn chọn vừa được người khác đặt. Vui lòng chọn ghế khác.'),
-              backgroundColor: AppColors.error,
-            ),
-          );
+        if (conflicts.isNotEmpty) {
+          _selectedSeats.removeWhere((s) => conflicts.contains(s));
         }
       });
+      if (conflicts.isNotEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ghế ${conflicts.join(', ')} vừa được người khác đặt. Vui lòng chọn ghế khác.'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi tải sơ đồ ghế: $e')));
@@ -73,7 +79,24 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
   void _onSeatTap(String seat) {
     if (_trip.bookedSeats.contains(seat)) return;
     setState(() {
-      _selectedSeat = _selectedSeat == seat ? null : seat;
+      if (_selectedSeats.contains(seat)) {
+        _selectedSeats.remove(seat);
+      } else {
+        if (_selectedSeats.length >= _maxSeats) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Mỗi đơn đặt vé chỉ được chọn tối đa $_maxSeats ghế.'),
+                backgroundColor: AppColors.warning,
+                behavior: SnackBarBehavior.floating,
+                duration: Duration(seconds: 2),
+              ),
+            );
+          return;
+        }
+        _selectedSeats.add(seat);
+      }
     });
   }
 
@@ -253,26 +276,36 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
                       children: [
                         Row(
                           children: [
-                            const Text(
-                              'Ghế đã chọn: ',
-                              style: TextStyle(
+                            Text(
+                              'Đã chọn (${_selectedSeats.length}/$_maxSeats): ',
+                              style: const TextStyle(
                                 color: AppColors.textSecondary,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: _selectedSeat != null ? AppColors.primaryLight : AppColors.surfaceSecondary,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                _selectedSeat ?? 'Chưa chọn',
-                                style: TextStyle(
-                                  color: _selectedSeat != null ? AppColors.primary : AppColors.textSecondary,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: _selectedSeats.isNotEmpty
+                                      ? AppColors.primaryLight
+                                      : AppColors.surfaceSecondary,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  _selectedSeats.isNotEmpty
+                                      ? _selectedSeats.join(', ')
+                                      : 'Chưa chọn',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: _selectedSeats.isNotEmpty
+                                        ? AppColors.primary
+                                        : AppColors.textSecondary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
                             ),
@@ -280,7 +313,9 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          _selectedSeat != null ? fmt.format(_trip.price) : '0 đ',
+                          _selectedSeats.isNotEmpty
+                              ? fmt.format(_trip.price * _selectedSeats.length)
+                              : '0 đ',
                           style: const TextStyle(
                             color: AppColors.primary,
                             fontSize: 20,
@@ -290,17 +325,21 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 12),
                   PrimaryButton(
-                    text: 'Tiếp tục',
+                    text: _selectedSeats.length > 1
+                        ? 'Tiếp tục (${_selectedSeats.length})'
+                        : 'Tiếp tục',
                     icon: Icons.arrow_forward_rounded,
-                    width: 150,
+                    width: 152,
                     height: 48,
-                    onPressed: _selectedSeat == null
+                    onPressed: _selectedSeats.isEmpty
                         ? null
                         : () async {
                             final result = await context.push('/passenger_info', extra: {
                               'trip': _trip,
-                              'seat': _selectedSeat,
+                              'seat': _selectedSeats.first,
+                              'seats': List<String>.from(_selectedSeats),
                               'pickup': widget.initialPickup,
                               'dropoff': widget.initialDropoff,
                               'pickup_station_id': widget.pickupStationId,
@@ -454,7 +493,7 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
 
   Widget _buildSeat(String seat) {
     final isOccupied = _trip.bookedSeats.contains(seat);
-    final isSelected = _selectedSeat == seat;
+    final isSelected = _selectedSeats.contains(seat);
 
     Color fill;
     Color border;

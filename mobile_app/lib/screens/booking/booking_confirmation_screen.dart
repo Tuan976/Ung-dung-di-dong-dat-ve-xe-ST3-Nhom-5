@@ -6,18 +6,33 @@ import '../../models/booking.dart';
 import '../../models/trip.dart';
 import '../../widgets/shared_components.dart';
 
-class BookingConfirmationScreen extends StatelessWidget {
+class BookingConfirmationScreen extends StatefulWidget {
   final Booking booking;
+  final List<Booking>? bookings;
   final Trip trip;
 
   const BookingConfirmationScreen({
     super.key,
     required this.booking,
+    this.bookings,
     required this.trip,
   });
 
+  List<Booking> get allBookings =>
+      (bookings != null && bookings!.isNotEmpty) ? bookings! : [booking];
+
+  @override
+  State<BookingConfirmationScreen> createState() => _BookingConfirmationScreenState();
+}
+
+class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
+  int _activeIndex = 0;
+
   @override
   Widget build(BuildContext context) {
+    final all = widget.allBookings;
+    final activeBooking = all[_activeIndex.clamp(0, all.length - 1)];
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -43,22 +58,57 @@ class BookingConfirmationScreen extends StatelessWidget {
                     ),
 
                     const SizedBox(height: 16),
-                    const Text(
-                      'Đặt vé thành công!',
-                      style: TextStyle(
+                    Text(
+                      all.length > 1
+                          ? 'Đặt thành công ${all.length} vé!'
+                          : 'Đặt vé thành công!',
+                      style: const TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 23,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
-                      'Vé điện tử của bạn đã được xác nhận trên hệ thống Triply.',
+                    Text(
+                      all.length > 1
+                          ? 'Tất cả ${all.length} vé điện tử của bạn đã được xác nhận trên hệ thống Triply.'
+                          : 'Vé điện tử của bạn đã được xác nhận trên hệ thống Triply.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
                     ),
 
-                    const SizedBox(height: 24),
+                    // Seat Selector Chips when multiple tickets booked
+                    if (all.length > 1) ...[
+                      const SizedBox(height: 18),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: List.generate(all.length, (i) {
+                          final isSelected = i == _activeIndex;
+                          return ChoiceChip(
+                            label: Text(
+                              'Ghế ${all[i].seatNumber}',
+                              style: TextStyle(
+                                color: isSelected ? Colors.white : AppColors.textPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            selected: isSelected,
+                            selectedColor: AppColors.primary,
+                            backgroundColor: Colors.white,
+                            showCheckmark: false,
+                            side: BorderSide(
+                              color: isSelected ? AppColors.primary : AppColors.border,
+                            ),
+                            onSelected: (_) => setState(() => _activeIndex = i),
+                          );
+                        }),
+                      ),
+                    ],
+
+                    const SizedBox(height: 20),
 
                     // Commercial E-Ticket Card
                     Container(
@@ -83,9 +133,11 @@ class BookingConfirmationScreen extends StatelessWidget {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'MÃ VÉ ĐIỆN TỬ',
-                                      style: TextStyle(
+                                    Text(
+                                      all.length > 1
+                                          ? 'MÃ VÉ ĐIỆN TỬ (${_activeIndex + 1}/${all.length})'
+                                          : 'MÃ VÉ ĐIỆN TỬ',
+                                      style: const TextStyle(
                                         color: Colors.white70,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
@@ -94,7 +146,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
-                                      booking.ticketCode,
+                                      activeBooking.ticketCode,
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 19,
@@ -110,7 +162,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
-                                    'Ghế ${booking.seatNumber}',
+                                    'Ghế ${activeBooking.seatNumber}',
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 14,
@@ -132,7 +184,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        trip.departureStation,
+                                        widget.trip.departureStation,
                                         style: const TextStyle(
                                           color: AppColors.textPrimary,
                                           fontSize: 16,
@@ -147,7 +199,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                                     ),
                                     Flexible(
                                       child: Text(
-                                        trip.arrivalStation,
+                                        widget.trip.arrivalStation,
                                         style: const TextStyle(
                                           color: AppColors.textPrimary,
                                           fontSize: 16,
@@ -169,7 +221,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                                     border: Border.all(color: AppColors.border, width: 1.5),
                                   ),
                                   child: QrImageView(
-                                    data: booking.ticketCode,
+                                    data: activeBooking.ticketCode,
                                     version: QrVersions.auto,
                                     size: 148,
                                     backgroundColor: Colors.white,
@@ -185,16 +237,21 @@ class BookingConfirmationScreen extends StatelessWidget {
                                 const Divider(height: 1, color: AppColors.border),
                                 const SizedBox(height: 16),
 
-                                _buildDetailRow('Nhà xe vận hành:', trip.companyName.isNotEmpty ? trip.companyName : 'Triply Partner'),
+                                _buildDetailRow(
+                                  'Nhà xe vận hành:',
+                                  widget.trip.companyName.isNotEmpty ? widget.trip.companyName : 'Triply Partner',
+                                ),
                                 const SizedBox(height: 10),
                                 _buildDetailRow(
                                   'Thời gian khởi hành:',
-                                  '${trip.departureTime}${trip.departureDate.isNotEmpty ? " • ${trip.departureDate}" : ""}',
+                                  '${widget.trip.departureTime}${widget.trip.departureDate.isNotEmpty ? " • ${widget.trip.departureDate}" : ""}',
                                 ),
                                 const SizedBox(height: 10),
                                 _buildDetailRow(
                                   'Vị trí ghế ngồi:',
-                                  'Ghế ${booking.seatNumber}',
+                                  all.length > 1
+                                      ? 'Ghế ${activeBooking.seatNumber} (Tổng ${all.length} ghế: ${all.map((b) => b.seatNumber).join(', ')})'
+                                      : 'Ghế ${activeBooking.seatNumber}',
                                   valueColor: AppColors.primary,
                                 ),
                               ],
@@ -218,9 +275,17 @@ class BookingConfirmationScreen extends StatelessWidget {
               child: Column(
                 children: [
                   PrimaryButton(
-                    text: 'Xem chi tiết vé',
+                    text: all.length > 1
+                        ? 'Xem tất cả vé của tôi (${all.length})'
+                        : 'Xem chi tiết vé',
                     icon: Icons.confirmation_number_outlined,
-                    onPressed: () => context.pushReplacement('/tickets/${booking.id}'),
+                    onPressed: () {
+                      if (all.length > 1) {
+                        context.go('/tickets');
+                      } else {
+                        context.pushReplacement('/tickets/${activeBooking.id}');
+                      }
+                    },
                   ),
                   const SizedBox(height: 10),
                   SecondaryButton(

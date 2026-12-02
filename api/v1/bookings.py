@@ -24,13 +24,29 @@ def create_booking():
     data = request.json or {}
     
     trip_id = data.get('trip_id')
-    seat_number = data.get('seat_number')
+    raw_seat_numbers = data.get('seat_numbers')
+    single_seat = data.get('seat_number')
+
+    if isinstance(raw_seat_numbers, list) and len(raw_seat_numbers) > 0:
+        seats = []
+        for s in raw_seat_numbers:
+            val = str(s).strip()
+            if val and val not in seats:
+                seats.append(val)
+    elif single_seat:
+        seats = [str(single_seat).strip()]
+    else:
+        seats = []
+
     passenger_name = data.get('passenger_name')
     passenger_phone = data.get('passenger_phone')
     pickup_point = data.get('pickup_point', '')
     dropoff_point = data.get('dropoff_point', '')
     pickup_station_id = data.get('pickup_station_id')
     dropoff_station_id = data.get('dropoff_station_id')
+
+    if len(seats) > 5:
+        return api_error(message="Mỗi đơn chỉ được đặt tối đa 5 ghế", error_code="TOO_MANY_SEATS", status=400)
 
     if pickup_station_id or dropoff_station_id:
         from .map_routes import STATIONS_DATA
@@ -47,7 +63,7 @@ def create_booking():
             if not dropoff_point:
                 dropoff_point = f"{st['name']} ({st['address']})"
 
-    if not all([trip_id, seat_number, passenger_name, passenger_phone]):
+    if not all([trip_id, seats, passenger_name, passenger_phone]):
         return api_error(message="Vui lòng cung cấp đầy đủ thông tin", error_code="MISSING_DATA", status=400)
 
     # Locking the trip record to prevent concurrent bookings
@@ -76,58 +92,76 @@ def create_booking():
     # Giải phóng các bản ghi CANCELLED để không xung đột UniqueConstraint('trip_id', 'seat_number')
     cancelled_seats = Booking.query.filter(
         Booking.trip_id == trip_id,
-        Booking.seat_number == seat_number,
+        Booking.seat_number.in_(seats),
         Booking.status == 'CANCELLED'
     ).all()
     for b in cancelled_seats:
         b.seat_number = f"~{b.seat_number}_{b.id}"
 
-    # Kiểm tra xem ghế có đang được đặt hoặc giữ chỗ hợp lệ hay không
-    active_booking = Booking.query.filter(
+    # Kiểm tra xem có ghế nào trong danh sách đang được đặt hoặc giữ chỗ hợp lệ hay không
+    active_bookings = Booking.query.filter(
         Booking.trip_id == trip_id,
-        Booking.seat_number == seat_number,
+        Booking.seat_number.in_(seats),
         (
             (Booking.status == 'CONFIRMED') |
             ((Booking.status == 'HOLD') & ((Booking.expires_at.is_(None)) | (Booking.expires_at > now)))
         )
-    ).first()
+    ).all()
 
-    if active_booking:
-        return api_error(message=f"Ghế {seat_number} đã được đặt", error_code="SEAT_TAKEN", status=409)
+    if active_bookings:
+        taken = ", ".join(sorted({b.seat_number for b in active_bookings}))
+        return api_error(message=f"Ghế {taken} đã được đặt. Vui lòng chọn ghế khác.", error_code="SEAT_TAKEN", status=409)
 
-    ticket_price = trip.route.base_price * trip.price_multiplier
+    ticket_price = (trip.route.base_price or 0) * (trip.price_multiplier or 1.0)
+    expires_at = now + timedelta(minutes=15)
+    created_bookings = []
 
-    new_booking = Booking(
-        ticket_code=generate_ticket_code(),
-        trip_id=trip_id,
-        user_id=user.id,
-        seat_number=seat_number,
-        passenger_name=passenger_name,
-        passenger_phone=passenger_phone,
-        pickup_point=pickup_point,
-        dropoff_point=dropoff_point,
-        status='HOLD',
-        expires_at=now + timedelta(minutes=15),
-        ticket_price=ticket_price,
-        payment_status='Unpaid'
-    )
+    for seat_number in seats:
+        new_booking = Booking(
+            ticket_code=generate_ticket_code(),
+            trip_id=trip_id,
+            user_id=user.id,
+            seat_number=seat_number,
+            passenger_name=passenger_name,
+            passenger_phone=passenger_phone,
+            pickup_point=pickup_point,
+            dropoff_point=dropoff_point,
+            status='HOLD',
+            expires_at=expires_at,
+            ticket_price=ticket_price,
+            payment_status='Unpaid'
+        )
+        db.session.add(new_booking)
+        created_bookings.append(new_booking)
 
     try:
-        db.session.add(new_booking)
         db.session.commit()
     except IntegrityError as ie:
         db.session.rollback()
         import logging
         logging.exception("Booking IntegrityError: %s", ie)
-        return api_error(message="Lỗi khi tạo booking. Vui lòng thử lại.", error_code="DATABASE_ERROR", status=500)
+        return api_error(message="Một trong các ghế bạn chọn vừa được người khác đặt. Vui lòng thử lại.", error_code="SEAT_TAKEN", status=409)
 
+    first = created_bookings[0]
     return api_success(
         message="Đặt chỗ thành công",
         data={
-            "booking_id": new_booking.id,
-            "ticket_code": new_booking.ticket_code,
-            "status": new_booking.status,
-            "expires_at": new_booking.expires_at.isoformat() if new_booking.expires_at else None
+            "booking_id": first.id,
+            "ticket_code": first.ticket_code,
+            "status": first.status,
+            "expires_at": first.expires_at.isoformat() if first.expires_at else None,
+            "total_price": ticket_price * len(created_bookings),
+            "bookings": [
+                {
+                    "booking_id": b.id,
+                    "ticket_code": b.ticket_code,
+                    "seat_number": b.seat_number,
+                    "status": b.status,
+                    "ticket_price": b.ticket_price,
+                    "expires_at": b.expires_at.isoformat() if b.expires_at else None,
+                }
+                for b in created_bookings
+            ],
         },
         status=201
     )

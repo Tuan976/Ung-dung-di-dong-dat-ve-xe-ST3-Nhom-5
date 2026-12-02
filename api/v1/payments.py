@@ -1,4 +1,4 @@
-﻿import time
+import time
 import random
 import os
 from flask import request, current_app
@@ -19,20 +19,32 @@ def _get_domain():
 def create_payment():
     user = request.current_user
     data = request.json or {}
+    booking_ids = data.get('booking_ids')
     booking_id = data.get('booking_id')
 
-    if not booking_id:
+    if isinstance(booking_ids, list) and len(booking_ids) > 0:
+        ids = [int(i) for i in booking_ids if str(i).isdigit()]
+    elif booking_id is not None and str(booking_id).isdigit():
+        ids = [int(booking_id)]
+    else:
+        ids = []
+
+    if not ids:
         return api_error(message='Vui long cung cap booking_id', error_code='MISSING_DATA', status=400)
 
-    booking = Booking.query.filter_by(id=booking_id, user_id=user.id).first()
-    if not booking:
+    bookings = Booking.query.filter(Booking.id.in_(ids), Booking.user_id == user.id).all()
+    if len(bookings) != len(set(ids)):
         return api_error(message='Khong tim thay ve', error_code='BOOKING_NOT_FOUND', status=404)
 
-    if booking.status == 'CANCELLED':
-        return api_error(message='Ve da bi huy', error_code='BOOKING_CANCELLED', status=400)
+    for b in bookings:
+        if b.status == 'CANCELLED':
+            return api_error(message=f'Ve {b.ticket_code} da bi huy', error_code='BOOKING_CANCELLED', status=400)
+        if b.payment_status == 'Paid':
+            return api_error(message=f'Ve {b.ticket_code} da duoc thanh toan', error_code='ALREADY_PAID', status=400)
 
-    if booking.payment_status == 'Paid':
-        return api_error(message='Ve da duoc thanh toan', error_code='ALREADY_PAID', status=400)
+    first = bookings[0]
+    total_amount = sum(int(b.ticket_price or 0) for b in bookings)
+    desc = f'Ve {first.ticket_code}' if len(bookings) == 1 else f'{len(bookings)} ve {first.ticket_code}'
 
     if payos_client is None:
         return api_success(
@@ -41,8 +53,8 @@ def create_payment():
                 'order_code': 999999,
                 'checkout_url': None,
                 'qr_code': None,
-                'amount': int(booking.ticket_price),
-                'description': 'Thanh toan ve ' + booking.ticket_code,
+                'amount': total_amount,
+                'description': desc,
                 'status': 'PENDING',
                 'is_mock': True,
             }
@@ -52,18 +64,19 @@ def create_payment():
         from payos.type import ItemData, PaymentData
         order_code = int(time.time()) % 100000000 + random.randint(1, 999)
         domain = _get_domain()
-        route_name = booking.trip.route.start_point + ' - ' + booking.trip.route.end_point if booking.trip else 'Ve xe khach'
+        route_name = first.trip.route.start_point + ' - ' + first.trip.route.end_point if first.trip else 'Ve xe khach'
         payment_data = PaymentData(
             orderCode=order_code,
-            amount=int(booking.ticket_price),
-            description='Ve ' + booking.ticket_code,
-            items=[ItemData(name=route_name, quantity=1, price=int(booking.ticket_price))],
+            amount=total_amount,
+            description=desc[:25],
+            items=[ItemData(name=route_name, quantity=len(bookings), price=int(first.ticket_price or 0))],
             returnUrl=domain + '/api/v1/payments/return',
             cancelUrl=domain + '/api/v1/payments/cancel',
         )
         response = payos_client.createPaymentLink(payment_data)
-        booking.payment_id = str(order_code)
-        booking.payment_method = 'PayOS'
+        for b in bookings:
+            b.payment_id = str(order_code)
+            b.payment_method = 'PayOS'
         db.session.commit()
         return api_success(
             message='Tao lien ket thanh toan thanh cong',
@@ -71,8 +84,8 @@ def create_payment():
                 'order_code': order_code,
                 'checkout_url': response.checkoutUrl,
                 'qr_code': response.qrCode,
-                'amount': int(booking.ticket_price),
-                'description': 'Ve ' + booking.ticket_code,
+                'amount': total_amount,
+                'description': desc,
                 'status': 'PENDING',
                 'is_mock': False,
             }
@@ -102,9 +115,11 @@ def get_payment_status(booking_id):
     try:
         payment_info = payos_client.getPaymentLinkInformation(int(booking.payment_id))
         if payment_info.status == 'PAID':
-            booking.payment_status = 'Paid'
-            booking.status = 'CONFIRMED'
-            booking.payment_method = 'PayOS'
+            grouped = Booking.query.filter_by(payment_id=booking.payment_id, user_id=user.id).all()
+            for b in grouped:
+                b.payment_status = 'Paid'
+                b.status = 'CONFIRMED'
+                b.payment_method = 'PayOS'
             db.session.commit()
             return api_success(data={'payment_status': 'Paid', 'booking_status': 'CONFIRMED', 'is_paid': True})
         return api_success(data={'payment_status': payment_info.status, 'booking_status': booking.status, 'is_paid': False})
