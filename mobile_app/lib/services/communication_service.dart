@@ -66,16 +66,23 @@ class CommunicationService extends ChangeNotifier {
   Timer? _connectTimeoutTimer;
   Timer? _reconnectTimer;
   Timer? _cleanupResetTimer;
+  Timer? _candidateBatchTimer;
 
   final SignalDeduplicator _signalDeduplicator = SignalDeduplicator();
   final IceCandidateQueue<RTCIceCandidate> _iceQueue =
       IceCandidateQueue<RTCIceCandidate>();
   final Set<int> _handledIncomingCallIds = {};
+  final List<Map<String, dynamic>> _pendingOutgoingCandidates = [];
+
+  // Cached ICE/TURN config (pre-warmed on login so calls have 0ms TURN fetch delay)
+  List<Map<String, dynamic>>? _cachedIceServers;
+  DateTime? _iceServersCachedAt;
 
   bool _isMuted = false;
   bool _isSpeakerOn = true;
   bool _isRingtonePlaying = false;
   bool _isProcessingOffer = false;
+  bool _isPollingStatus = false;
   bool _disposed = false;
 
   void _safeNotify() {
@@ -312,6 +319,8 @@ class CommunicationService extends ChangeNotifier {
     _monitorTripId = tripId;
 
     _connectSocketIfNeeded();
+    // Pre-warm STUN/TURN config so placing/answering a call has 0ms fetch latency
+    unawaited(_fetchIceServers());
 
     _incomingCheckTimer?.cancel();
     _incomingCheckTimer = Timer.periodic(
@@ -468,53 +477,83 @@ class CommunicationService extends ChangeNotifier {
     _isSpeakerOn = true;
     notifyListeners();
 
-    // 1. Khởi tạo WebRTC + kiểm tra quyền Micro TRƯỚC khi tạo cuộc gọi trên Server
-    // (Không nuốt lỗi getUserMedia — nếu không mở được micro, báo lỗi rõ ràng)
-    final mediaReady = await _initWebRTC();
+    // 1. Chạy SONG SONG khởi tạo WebRTC/Micro + tạo CallSession trên Backend (tiết kiệm ~1-1.5s)
+    bool mediaReady = false;
+    int? createdCallId;
+    String? serverError;
+
+    await Future.wait([
+      () async {
+        mediaReady = await _initWebRTC();
+      }(),
+      () async {
+        try {
+          final res = await _apiClient.post(
+            '/communication/call/start',
+            data: {
+              'booking_id': bookingId,
+              'caller_role': normalizedRole,
+              'caller_name': callerName,
+            },
+          );
+          if (res.statusCode == 200 && res.data is Map) {
+            final rawId = res.data['call_id'] ?? res.data['call']?['id'];
+            createdCallId =
+                rawId is int ? rawId : int.tryParse('${rawId ?? ''}');
+          } else {
+            serverError = 'Không thể khởi tạo phiên cuộc gọi trên máy chủ.';
+          }
+        } catch (e) {
+          serverError = 'Không thể kết nối máy chủ cuộc gọi: $e';
+        }
+      }(),
+    ]);
+
+    _activeCallId = createdCallId;
+
     if (!mediaReady) {
+      // Nếu micro lỗi nhưng server đã tạo call, đóng phiên call trên server ngay
+      if (createdCallId != null) {
+        unawaited(
+          _apiClient
+              .post(
+                '/communication/call/action',
+                data: {
+                  'booking_id': bookingId,
+                  'call_id': createdCallId,
+                  'action': 'FAILED',
+                  'failure_reason': 'MIC_PERMISSION_OR_HARDWARE_ERROR',
+                },
+                retryOnConnectionFailure: false,
+              )
+              .then((_) {}, onError: (_) {}),
+        );
+      }
       return false;
     }
 
-    // 2. Tạo CallSession trên Backend
-    try {
-      final res = await _apiClient.post(
-        '/communication/call/start',
-        data: {
-          'booking_id': bookingId,
-          'caller_role': normalizedRole,
-          'caller_name': callerName,
-        },
-      );
-      if (res.statusCode == 200 && res.data is Map) {
-        final rawId = res.data['call_id'] ?? res.data['call']?['id'];
-        _activeCallId =
-            rawId is int ? rawId : int.tryParse('${rawId ?? ''}');
-      } else {
-        await _failCall('Không thể khởi tạo phiên cuộc gọi trên máy chủ.');
-        return false;
-      }
-    } catch (e) {
-      await _failCall('Không thể kết nối máy chủ cuộc gọi: $e');
+    if (serverError != null || _activeCallId == null) {
+      await _failCall(serverError ?? 'Không thể khởi tạo phiên cuộc gọi.');
       return false;
     }
 
     _logCall('call_initiated', {'has_turn': _hasTurnServer});
-    await _connectSocketIfNeeded();
+    unawaited(_connectSocketIfNeeded());
     _joinCallRoom(bookingId, _activeCallId);
 
-    // 3. Tạo và gửi SDP Offer
+    // 2. Tạo và gửi SDP Offer
     final offerOk = await _createOffer(bookingId, normalizedRole);
     if (!offerOk) {
       await _failCall('Không thể khởi tạo phiên thoại WebRTC (Offer).');
       return false;
     }
 
-    // 4. Bắt đầu lắng nghe phản hồi & tín hiệu (nhanh 700ms khi bắt tay)
+    // 3. Lắng nghe phản hồi & tín hiệu tốc độ cao (300ms khi bắt tay)
     _startCallStatusPolling(bookingId, normalizedRole, fastMode: true);
     return true;
   }
 
-  /// Chấp nhận nghe máy khi có cuộc gọi đến.
+  /// Chấp nhận nghe máy khi có cuộc gọi đến (tối ưu song song ACCEPT + WebRTC + nhận Offer ngay).
   Future<void> answerCall({required int bookingId, required String role}) async {
     _cleanupResetTimer?.cancel();
     // Dừng nhạc chuông TRƯỚC khi cấu hình AudioSession / WebRTC để tránh xung đột iOS AVAudioSession
@@ -533,42 +572,67 @@ class CommunicationService extends ChangeNotifier {
     _callStatus = CallStatus.connecting;
     notifyListeners();
 
-    // 1. Báo ACCEPT lên Backend (nếu 409 tức là cuộc gọi đã được nhận/hủy trước đó)
-    try {
-      final res = await _apiClient.post(
-        '/communication/call/action',
-        data: {
-          'booking_id': bookingId,
-          if (_activeCallId != null) 'call_id': _activeCallId,
-          'action': 'ACCEPT',
-        },
-        retryOnConnectionFailure: false,
-      );
-      if (res.statusCode == 200 && res.data is Map) {
-        final rawId = res.data['call_id'];
-        if (rawId != null) {
-          _activeCallId = rawId is int ? rawId : int.tryParse('$rawId');
+    // 1. Chạy SONG SONG: báo ACCEPT (lấy kèm Offer + ICE của người gọi) VÀ khởi tạo WebRTC/Micro
+    bool acceptOk = false;
+    bool mediaReady = false;
+    List<dynamic> initialSignals = const [];
+
+    await Future.wait([
+      () async {
+        try {
+          final res = await _apiClient.post(
+            '/communication/call/action',
+            data: {
+              'booking_id': bookingId,
+              if (_activeCallId != null) 'call_id': _activeCallId,
+              'action': 'ACCEPT',
+              'client_id': _myClientId,
+            },
+            retryOnConnectionFailure: false,
+          );
+          if (res.statusCode == 200 && res.data is Map) {
+            acceptOk = true;
+            final rawId = res.data['call_id'];
+            if (rawId != null) {
+              _activeCallId = rawId is int ? rawId : int.tryParse('$rawId');
+            }
+            if (res.data['signals'] is List) {
+              initialSignals = res.data['signals'] as List;
+            }
+          }
+        } catch (_) {
+          acceptOk = false;
         }
-      }
-    } catch (e) {
+      }(),
+      () async {
+        mediaReady = await _initWebRTC();
+      }(),
+    ]);
+
+    if (!acceptOk) {
       await _failCall('Cuộc gọi không còn khả dụng hoặc đã kết thúc.');
       return;
     }
-
-    // 2. Khởi tạo WebRTC + Micro (không nuốt lỗi)
-    final mediaReady = await _initWebRTC();
     if (!mediaReady) {
       return;
     }
 
-    await _connectSocketIfNeeded();
+    unawaited(_connectSocketIfNeeded());
     _joinCallRoom(bookingId, _activeCallId);
     _startConnectTimeout();
 
-    // 3. Lấy ngay Offer + các ICE candidates hiện có từ Backend
-    await _pollCallStatusOnce(bookingId, normalizedRole);
+    // 2. Xử lý ngay Offer + ICE trả kèm trong response ACCEPT (tiết kiệm 1 vòng HTTP GET!)
+    if (initialSignals.isNotEmpty) {
+      for (final raw in initialSignals) {
+        if (raw is Map) {
+          await _processIncomingSignal(Map<String, dynamic>.from(raw));
+        }
+      }
+    } else {
+      await _pollCallStatusOnce(bookingId, normalizedRole);
+    }
 
-    // 4. Tiếp tục đồng bộ nhanh 700ms trong lúc đang bắt tay ICE
+    // 3. Tiếp tục đồng bộ nhanh 300ms trong lúc đang bắt tay ICE
     _startCallStatusPolling(bookingId, normalizedRole, fastMode: true);
   }
 
@@ -666,10 +730,11 @@ class CommunicationService extends ChangeNotifier {
   }
 
   Future<void> _stopRingtoneAndYield() async {
+    final wasPlaying = _isRingtonePlaying;
     _stopRingtone();
-    if (!kIsWeb) {
-      // Đợi ngắn để iOS/Android giải phóng luồng phát chuông trước khi mở AVAudioSession/VoiceChat
-      await Future.delayed(const Duration(milliseconds: 150));
+    if (!kIsWeb && wasPlaying) {
+      // Đợi ngắn 50ms để iOS/Android giải phóng luồng phát chuông trước khi mở VoiceChat
+      await Future.delayed(const Duration(milliseconds: 50));
     }
   }
 
@@ -716,22 +781,31 @@ class CommunicationService extends ChangeNotifier {
 
   // --- 6. WebRTC CORE + TURN + ICE QUEUE ---
 
-  Future<List<Map<String, dynamic>>> _fetchIceServers() async {
+  Future<List<Map<String, dynamic>>> _fetchIceServers({bool forceRefresh = false}) async {
     const fallbackStun = <Map<String, dynamic>>[
       {'urls': 'stun:stun.l.google.com:19302'},
-      {'urls': 'stun:stun1.l.google.com:19302'},
       {'urls': 'stun:stun.cloudflare.com:3478'},
     ];
+    if (!forceRefresh &&
+        _cachedIceServers != null &&
+        _iceServersCachedAt != null &&
+        DateTime.now().difference(_iceServersCachedAt!) <
+            const Duration(minutes: 20)) {
+      return _cachedIceServers!;
+    }
     try {
       final res = await _apiClient.get('/communication/turn-config');
       if (res.statusCode == 200 && res.data is Map) {
         final rawServers = res.data['iceServers'];
         _hasTurnServer = res.data['has_turn'] == true;
         if (rawServers is List && rawServers.isNotEmpty) {
-          return rawServers
+          final parsed = rawServers
               .whereType<Map>()
               .map((m) => Map<String, dynamic>.from(m))
               .toList();
+          _cachedIceServers = parsed;
+          _iceServersCachedAt = DateTime.now();
+          return parsed;
         }
       }
     } catch (e) {
@@ -749,7 +823,9 @@ class CommunicationService extends ChangeNotifier {
       final configuration = <String, dynamic>{
         'iceServers': iceServers,
         'sdpSemantics': 'unified-plan',
-        'iceCandidatePoolSize': 4,
+        'bundlePolicy': 'max-bundle',
+        'rtcpMuxPolicy': 'require',
+        'iceCandidatePoolSize': 2,
       };
 
       _peerConnection = await _createPeerConnectionFn(configuration);
@@ -788,8 +864,11 @@ class CommunicationService extends ChangeNotifier {
           for (final track in _remoteStream!.getAudioTracks()) {
             track.enabled = true;
           }
-          _applyAudioRoute();
-          notifyListeners();
+          // Trên iOS không gọi lại setAppleAudioIOMode ở đây để tránh CoreAudio restart gây trễ tiếng
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+            unawaited(_applyAudioRoute());
+          }
+          _safeNotify();
         }
       };
 
@@ -800,13 +879,7 @@ class CommunicationService extends ChangeNotifier {
           if (candType == 'relay' || _selectedCandidateType == null) {
             _selectedCandidateType = candType;
           }
-          _sendSignal(
-            _activeBookingId!,
-            'candidate',
-            candidate.toMap(),
-            senderRole: _myRole,
-            clientId: _myClientId,
-          );
+          _queueOutgoingIceCandidate(candidate.toMap());
         }
       };
 
@@ -822,7 +895,10 @@ class CommunicationService extends ChangeNotifier {
         _onPeerConnectionStateChanged(state);
       };
 
-      await _applyAudioRoute();
+      // Android cần setSpeakerphoneOn ban đầu; iOS đã set defaultToSpeaker trong _configureAudioSession
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        await _applyAudioRoute();
+      }
       return true;
     } catch (e) {
       _logCall('webrtc_init_failed', {'error': e.toString()});
@@ -905,8 +981,10 @@ class CommunicationService extends ChangeNotifier {
     if (!wasAlreadyConnected && _durationTimer == null) {
       _startDurationTimer();
     }
-    _applyAudioRoute();
-    notifyListeners();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(_applyAudioRoute());
+    }
+    _safeNotify();
 
     // Giảm tần suất polling dự phòng khi đã kết nối ổn định
     if (_activeBookingId != null && _myRole != null) {
@@ -1044,6 +1122,66 @@ class CommunicationService extends ChangeNotifier {
     }
   }
 
+  void _queueOutgoingIceCandidate(Map<String, dynamic> candidatePayload) {
+    final bId = _activeBookingId;
+    if (bId == null) return;
+
+    // Nếu Socket.IO đang kết nối thì đẩy thẳng tức thời (<30ms)
+    if (_socket != null && _socketConnected) {
+      unawaited(_sendSignal(
+        bId,
+        'candidate',
+        candidatePayload,
+        senderRole: _myRole,
+        clientId: _myClientId,
+      ));
+      return;
+    }
+
+    // Nếu đi qua HTTP (như shared hosting cPanel): gom batch 80ms gửi 1 lần thay vì 15 request lẻ
+    _pendingOutgoingCandidates.add({
+      'signal_type': 'candidate',
+      'payload': candidatePayload,
+    });
+    _candidateBatchTimer ??= Timer(const Duration(milliseconds: 80), () {
+      _candidateBatchTimer = null;
+      unawaited(_flushOutgoingCandidatesBatch());
+    });
+  }
+
+  Future<void> _flushOutgoingCandidatesBatch() async {
+    final bId = _activeBookingId;
+    if (bId == null || _pendingOutgoingCandidates.isEmpty) return;
+
+    final batch = List<Map<String, dynamic>>.from(_pendingOutgoingCandidates);
+    _pendingOutgoingCandidates.clear();
+
+    try {
+      await _apiClient.post(
+        '/communication/call/signals-batch',
+        data: {
+          'booking_id': bId,
+          if (_activeCallId != null) 'call_id': _activeCallId,
+          'sender_role': _myRole ?? 'PASSENGER',
+          'client_id': _myClientId ?? 'client',
+          'signals': batch,
+        },
+        retryOnConnectionFailure: false,
+      );
+    } catch (_) {
+      // Fallback tương thích ngược nếu server chưa cập nhật /signals-batch
+      for (final item in batch) {
+        await _sendSignal(
+          bId,
+          item['signal_type'].toString(),
+          Map<String, dynamic>.from(item['payload'] as Map),
+          senderRole: _myRole,
+          clientId: _myClientId,
+        );
+      }
+    }
+  }
+
   // --- 7. SIGNAL PROCESSING & POLLING FALLBACK ---
 
   void _startCallStatusPolling(
@@ -1053,7 +1191,7 @@ class CommunicationService extends ChangeNotifier {
   }) {
     _pollTimer?.cancel();
     final interval = fastMode
-        ? const Duration(milliseconds: 700)
+        ? const Duration(milliseconds: 300)
         : const Duration(seconds: 3);
     _pollTimer = Timer.periodic(interval, (timer) async {
       if (_callStatus == CallStatus.ended ||
@@ -1063,7 +1201,13 @@ class CommunicationService extends ChangeNotifier {
         timer.cancel();
         return;
       }
-      await _pollCallStatusOnce(bookingId, role);
+      if (_isPollingStatus) return;
+      _isPollingStatus = true;
+      try {
+        await _pollCallStatusOnce(bookingId, role);
+      } finally {
+        _isPollingStatus = false;
+      }
     });
   }
 
@@ -1254,6 +1398,10 @@ class CommunicationService extends ChangeNotifier {
     _connectTimeoutTimer = null;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _candidateBatchTimer?.cancel();
+    _candidateBatchTimer = null;
+    _pendingOutgoingCandidates.clear();
+    _isPollingStatus = false;
     _stopRingtone();
 
     _leaveCallRoom(_activeBookingId, _activeCallId);

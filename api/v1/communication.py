@@ -30,7 +30,6 @@ OPERATOR_ROLES = {'OPERATOR', 'COMPANY', 'ADMIN', 'STAFF', 'DRIVER', 'ASSISTANT'
 
 DEFAULT_STUN_SERVERS = [
     {'urls': 'stun:stun.l.google.com:19302'},
-    {'urls': 'stun:stun1.l.google.com:19302'},
     {'urls': 'stun:stun.cloudflare.com:3478'},
 ]
 
@@ -759,6 +758,95 @@ def post_signal():
     return jsonify({'success': True, 'signal_id': sig.id, 'call_id': call.id})
 
 
+@communication_bp.route('/call/signals-batch', methods=['POST'])
+def post_signals_batch():
+    """Lưu hàng loạt tín hiệu WebRTC (nhiều ICE candidates) trong 1 giao dịch DB để giảm độ trễ kết nối."""
+    actor = _resolve_actor()
+    if actor.get('invalid_token'):
+        return jsonify({'success': False, 'message': 'Token không hợp lệ'}), 401
+
+    data = request.get_json(silent=True) or {}
+    booking_id = int(data.get('booking_id') or 0)
+    call_id = data.get('call_id')
+    signals_in = data.get('signals') or []
+    sender_role = _normalize_call_role(
+        data.get('sender_role') or (actor['role_group'] if actor.get('authenticated') else 'PASSENGER')
+    )
+    client_id = (data.get('client_id') or sender_role).strip()
+
+    if not booking_id or not isinstance(signals_in, list) or not signals_in:
+        return jsonify({'success': False, 'message': 'Thiếu danh sách signals'}), 400
+
+    booking = db.session.get(Booking, booking_id)
+    if not booking:
+        return jsonify({'success': False, 'message': 'Không tìm thấy vé'}), 404
+    if not _can_access_booking(booking, actor):
+        return jsonify({'success': False, 'message': 'Không có quyền gửi tín hiệu trên cuộc gọi này'}), 403
+
+    if call_id:
+        call = db.session.get(CallSession, int(call_id))
+        if not call or call.booking_id != booking_id:
+            return jsonify({'success': False, 'message': 'call_id không khớp booking_id'}), 404
+    else:
+        call = CallSession.query.filter_by(booking_id=booking_id).order_by(CallSession.id.desc()).first()
+        if not call:
+            return jsonify({'success': False, 'message': 'Chưa có phiên cuộc gọi nào cho vé này'}), 404
+
+    if call.status in ('ENDED', 'REJECTED', 'MISSED', 'FAILED'):
+        return jsonify({'success': False, 'message': 'Cuộc gọi đã kết thúc', 'status': call.status}), 409
+
+    sender_id = actor.get('id') if actor.get('authenticated') else None
+    receiver_id = call.receiver_id if sender_id == call.caller_id else call.caller_id
+    now = datetime.utcnow()
+
+    existing_payloads = {
+        (row.signal_type, row.payload)
+        for row in CallSignal.query.filter_by(call_id=call.id, client_id=client_id).all()
+    }
+
+    inserted = []
+    for item in signals_in[:60]:
+        if not isinstance(item, dict):
+            continue
+        s_type = (item.get('signal_type') or '').strip().lower()
+        payload = item.get('payload')
+        if s_type not in ('offer', 'answer', 'candidate', 'renegotiate') or payload is None:
+            continue
+        payload_str = json.dumps(payload, sort_keys=True, ensure_ascii=False) if not isinstance(payload, str) else payload
+        if (s_type, payload_str) in existing_payloads:
+            continue
+        existing_payloads.add((s_type, payload_str))
+        sig = CallSignal(
+            call_id=call.id,
+            booking_id=booking_id,
+            sender_id=sender_id,
+            receiver_id=receiver_id,
+            sender_role=sender_role,
+            client_id=client_id,
+            signal_type=s_type,
+            payload=payload_str,
+            created_at=now,
+        )
+        db.session.add(sig)
+        inserted.append(sig)
+
+    db.session.commit()
+
+    for sig in inserted:
+        sig_dict = sig.to_dict()
+        try:
+            socketio.emit('call_signal', sig_dict, room=_get_call_room(call.id))
+            socketio.emit('call_signal', sig_dict, room=_get_booking_room(booking_id))
+        except Exception:
+            pass
+
+    return jsonify({
+        'success': True,
+        'call_id': call.id,
+        'saved_count': len(inserted),
+    })
+
+
 @communication_bp.route('/<int:booking_id>/call-status', methods=['GET'])
 def get_call_status(booking_id):
     """Lấy trạng thái cuộc gọi và các tín hiệu WebRTC mới từ Database (cursor after_id)."""
@@ -985,11 +1073,29 @@ def call_action():
     except Exception:
         pass
 
+    # Khi ACCEPT, trả kèm ngay các tín hiệu Offer/ICE của người gọi để người nhận không tốn thêm 1 vòng HTTP GET
+    initial_signals = []
+    if action == 'ACCEPT':
+        req_client_id = (data.get('client_id') or '').strip()
+        sig_q = CallSignal.query.filter(CallSignal.call_id == last_call.id)
+        if req_client_id:
+            sig_q = sig_q.filter(CallSignal.client_id != req_client_id)
+        rows = sig_q.order_by(CallSignal.id.asc()).limit(150).all()
+        dirty = False
+        for row in rows:
+            initial_signals.append(row.to_dict())
+            if row.consumed_at is None:
+                row.consumed_at = now
+                dirty = True
+        if dirty:
+            db.session.commit()
+
     return jsonify({
         'success': True,
         'call_id': last_call.id,
         'action': action,
         'status': last_call.status,
+        'signals': initial_signals,
     })
 
 

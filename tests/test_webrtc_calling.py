@@ -173,10 +173,25 @@ class WebRTCCallingBackendTest(unittest.TestCase):
         c2_call = client.post('/api/v1/communication/call/start', json={'booking_id': self.bk2_id, 'caller_role': 'PASSENGER'}, headers=self._hdr(self.u2_token)).get_json()['call_id']
         self.assertNotEqual(c1_call, c2_call)
 
-        # First ACCEPT succeeds -> CONNECTING
-        r1 = client.post('/api/v1/communication/call/action', json={'booking_id': self.bk1_id, 'call_id': c1_call, 'action': 'ACCEPT'}, headers=self._hdr(self.s1_token))
+        # First ACCEPT succeeds -> CONNECTING and piggybacks caller signals
+        client.post(
+            '/api/v1/communication/call/signals-batch',
+            json={
+                'booking_id': self.bk1_id,
+                'call_id': c1_call,
+                'client_id': 'caller_fast',
+                'sender_role': 'PASSENGER',
+                'signals': [
+                    {'signal_type': 'offer', 'payload': {'type': 'offer', 'sdp': 'v=0\r\nfast'}},
+                    {'signal_type': 'candidate', 'payload': {'candidate': 'candidate:1 1 udp 2122 10.0.0.1 5000 typ host', 'sdpMid': '0', 'sdpMLineIndex': 0}},
+                ],
+            },
+            headers=self._hdr(self.u1_token),
+        )
+        r1 = client.post('/api/v1/communication/call/action', json={'booking_id': self.bk1_id, 'call_id': c1_call, 'action': 'ACCEPT', 'client_id': 'callee_fast'}, headers=self._hdr(self.s1_token))
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(r1.get_json()['status'], 'CONNECTING')
+        self.assertEqual(len(r1.get_json()['signals']), 2)
 
         # Second ACCEPT on same call must fail with 409 Conflict
         r2 = client.post('/api/v1/communication/call/action', json={'booking_id': self.bk1_id, 'call_id': c1_call, 'action': 'ACCEPT'}, headers=self._hdr(self.c1_token))
