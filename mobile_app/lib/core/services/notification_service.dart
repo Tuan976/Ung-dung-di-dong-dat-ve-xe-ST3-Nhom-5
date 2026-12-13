@@ -12,6 +12,27 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
   String? fcmToken;
+  void Function(Map<String, dynamic>)? _incomingCallHandler;
+  Map<String, dynamic>? _pendingIncomingCallPayload;
+
+  void setIncomingCallHandler(void Function(Map<String, dynamic>)? handler) {
+    _incomingCallHandler = handler;
+    if (handler != null && _pendingIncomingCallPayload != null) {
+      final payload = _pendingIncomingCallPayload!;
+      _pendingIncomingCallPayload = null;
+      handler(payload);
+    }
+  }
+
+  void _dispatchIncomingCallData(Map<String, dynamic> data) {
+    if (data['type'] == 'INCOMING_CALL') {
+      if (_incomingCallHandler != null) {
+        _incomingCallHandler!(data);
+      } else {
+        _pendingIncomingCallPayload = Map<String, dynamic>.from(data);
+      }
+    }
+  }
 
   Future<void> initialize() async {
     if (kIsWeb || _initialized) return;
@@ -50,6 +71,10 @@ class NotificationService {
       // Bắt sự kiện khi app đang mở (Foreground)
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         log('Nhận thông báo khi đang mở app: ${message.notification?.title}');
+        if (message.data['type'] == 'INCOMING_CALL') {
+          _dispatchIncomingCallData(message.data);
+          return;
+        }
         _notifications.show(
           id: DateTime.now().millisecond,
           title: message.notification?.title,
@@ -65,6 +90,17 @@ class NotificationService {
           ),
         );
       });
+
+      // Bắt sự kiện khi người dùng bấm thông báo mở app từ background
+      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        _dispatchIncomingCallData(message.data);
+      });
+
+      // Kiểm tra nếu app được mở từ trạng thái terminated bởi thông báo cuộc gọi
+      final initialMsg = await messaging.getInitialMessage();
+      if (initialMsg != null) {
+        _dispatchIncomingCallData(initialMsg.data);
+      }
     } catch (e) {
       print("Lỗi khởi tạo Firebase: $e");
     }

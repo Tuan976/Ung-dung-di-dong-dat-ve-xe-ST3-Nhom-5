@@ -50,7 +50,18 @@ def init_database(app):
             "ALTER TABLE user ADD COLUMN fcm_token VARCHAR(255)",
             "ALTER TABLE user ADD COLUMN last_lat REAL",
             "ALTER TABLE user ADD COLUMN last_lng REAL",
-            "ALTER TABLE user ADD COLUMN last_location_time DATETIME"
+            "ALTER TABLE user ADD COLUMN last_location_time DATETIME",
+            "ALTER TABLE company ADD COLUMN fcm_token VARCHAR(255)",
+            "ALTER TABLE staff ADD COLUMN fcm_token VARCHAR(255)",
+            "ALTER TABLE call_session ADD COLUMN caller_id INTEGER",
+            "ALTER TABLE call_session ADD COLUMN receiver_id INTEGER",
+            "ALTER TABLE call_session ADD COLUMN company_id INTEGER",
+            "ALTER TABLE call_session ADD COLUMN trip_id INTEGER",
+            "ALTER TABLE call_session ADD COLUMN ice_state VARCHAR(30)",
+            "ALTER TABLE call_session ADD COLUMN candidate_type VARCHAR(30)",
+            "ALTER TABLE call_session ADD COLUMN failure_reason VARCHAR(200)",
+            "ALTER TABLE call_session ADD COLUMN answered_at DATETIME",
+            "ALTER TABLE call_session ADD COLUMN connected_at DATETIME",
         ]
 
         for cmd in upgrades:

@@ -76,17 +76,29 @@ class _InAppCallScreenState extends State<InAppCallScreen>
         Color statusColor = Colors.white70;
 
         switch (status) {
-          case CallStatus.outgoingRinging:
+          case CallStatus.calling:
             statusLabel = 'Đang đổ chuông...';
             statusColor = brandOrange;
             break;
-          case CallStatus.incomingRinging:
+          case CallStatus.ringing:
             statusLabel = 'Cuộc gọi thoại đến...';
             statusColor = callGreen;
+            break;
+          case CallStatus.connecting:
+            statusLabel = 'Đang kết nối âm thanh...';
+            statusColor = Colors.amberAccent;
             break;
           case CallStatus.connected:
             statusLabel = commService.formattedDuration;
             statusColor = Colors.greenAccent;
+            break;
+          case CallStatus.reconnecting:
+            statusLabel = 'Đang kết nối lại...';
+            statusColor = Colors.amberAccent;
+            break;
+          case CallStatus.failed:
+            statusLabel = 'Kết nối thất bại';
+            statusColor = Colors.redAccent;
             break;
           case CallStatus.ended:
             statusLabel = 'Cuộc gọi đã kết thúc';
@@ -181,8 +193,10 @@ class _InAppCallScreenState extends State<InAppCallScreen>
                         animation: _pulseAnimation,
                         builder: (context, child) {
                           final scale = (status == CallStatus.connected ||
-                                  status == CallStatus.outgoingRinging ||
-                                  status == CallStatus.incomingRinging)
+                                  status == CallStatus.calling ||
+                                  status == CallStatus.ringing ||
+                                  status == CallStatus.connecting ||
+                                  status == CallStatus.reconnecting)
                               ? _pulseAnimation.value
                               : 1.0;
                           return Transform.scale(
@@ -276,6 +290,17 @@ class _InAppCallScreenState extends State<InAppCallScreen>
                                   color: Colors.greenAccent,
                                   shape: BoxShape.circle,
                                 ),
+                              )
+                            else if (status == CallStatus.connecting ||
+                                status == CallStatus.reconnecting)
+                              Container(
+                                width: 14,
+                                height: 14,
+                                margin: const EdgeInsets.only(right: 8),
+                                child: const CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.amberAccent,
+                                ),
                               ),
                             Text(
                               statusLabel,
@@ -289,6 +314,32 @@ class _InAppCallScreenState extends State<InAppCallScreen>
                           ],
                         ),
                       ),
+                      if (status == CallStatus.failed &&
+                          commService.lastErrorMessage != null) ...[
+                        const SizedBox(height: 14),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: callRed.withOpacity(0.16),
+                              borderRadius: BorderRadius.circular(12),
+                              border:
+                                  Border.all(color: callRed.withOpacity(0.45)),
+                            ),
+                            child: Text(
+                              commService.lastErrorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -302,7 +353,7 @@ class _InAppCallScreenState extends State<InAppCallScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       // If incoming call is ringing, show Accept & Reject
-                      if (status == CallStatus.incomingRinging) ...[
+                      if (status == CallStatus.ringing) ...[
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
@@ -322,8 +373,7 @@ class _InAppCallScreenState extends State<InAppCallScreen>
                               onPressed: () {
                                 final user =
                                     context.read<AuthService>().currentUser;
-                                final role = (user != null &&
-                                        (user.isDriver || user.isStaff))
+                                final role = (user != null && user.isOperator)
                                     ? 'OPERATOR'
                                     : 'PASSENGER';
                                 commService.answerCall(
@@ -332,6 +382,40 @@ class _InAppCallScreenState extends State<InAppCallScreen>
                                 );
                               },
                             ),
+                          ],
+                        ),
+                      ] else if (status == CallStatus.failed) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _buildActionButton(
+                              icon: Icons.close_rounded,
+                              label: 'Đóng',
+                              bgColor: darkSurface,
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                              },
+                            ),
+                            if (!widget.isIncoming)
+                              _buildActionButton(
+                                icon: Icons.refresh_rounded,
+                                label: 'Gọi lại',
+                                bgColor: brandOrange,
+                                onPressed: () {
+                                  final user =
+                                      context.read<AuthService>().currentUser;
+                                  final role =
+                                      (user != null && user.isOperator)
+                                          ? 'OPERATOR'
+                                          : 'PASSENGER';
+                                  commService.initiateCall(
+                                    bookingId: widget.bookingId,
+                                    callerRole: role,
+                                    callerName: user?.name ?? 'Người dùng',
+                                    receiverName: widget.counterpartName,
+                                  );
+                                },
+                              ),
                           ],
                         ),
                       ] else ...[

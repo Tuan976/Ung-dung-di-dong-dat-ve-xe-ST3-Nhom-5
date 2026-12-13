@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../core/services/notification_service.dart';
 import '../services/auth_service.dart';
 import '../services/communication_service.dart';
 import '../screens/communication/in_app_call_screen.dart';
@@ -12,36 +13,77 @@ class IncomingCallHost extends StatefulWidget {
   State<IncomingCallHost> createState() => _IncomingCallHostState();
 }
 
-class _IncomingCallHostState extends State<IncomingCallHost> {
+class _IncomingCallHostState extends State<IncomingCallHost>
+    with WidgetsBindingObserver {
   bool _isShowingDialog = false;
   bool _dialogClosed = false;
+  String? _registeredFcmForUserKey;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    NotificationService().setIncomingCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      context.read<CommunicationService>().onAppResumed();
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _checkMonitoring();
+    _syncMonitoring();
   }
 
-  void _checkMonitoring() {
+  void _syncMonitoring() {
     final auth = context.watch<AuthService>();
     final commService = context.read<CommunicationService>();
 
-    if (auth.isAuthenticated) {
-      final user = auth.currentUser;
-      final role = (user != null && user.isOperator)
-          ? 'OPERATOR'
-          : 'PASSENGER';
+    if (auth.isAuthenticated && auth.currentUser != null) {
+      final user = auth.currentUser!;
+      final role = user.isOperator ? 'OPERATOR' : 'PASSENGER';
 
       commService.startIncomingCallMonitoring(
         role: role,
-        userId: user?.id,
-        phone: user?.phone,
+        userId: user.id,
+        companyId: user.companyId,
+        phone: user.phone,
       );
+
+      NotificationService().setIncomingCallHandler((data) {
+        if (mounted) {
+          commService.handlePushIncomingCall(data);
+        }
+      });
+
+      final userKey = '${user.role}_${user.id}';
+      final fcmToken = NotificationService().fcmToken;
+      if (fcmToken != null &&
+          fcmToken.isNotEmpty &&
+          _registeredFcmForUserKey != userKey) {
+        _registeredFcmForUserKey = userKey;
+        commService.registerFcmToken(fcmToken);
+      }
+    } else {
+      _registeredFcmForUserKey = null;
+      NotificationService().setIncomingCallHandler(null);
+      commService.stopIncomingCallMonitoring();
     }
   }
 
   void _handleIncomingCall(CommunicationService commService) {
-    if (commService.callStatus == CallStatus.incomingRinging && !_isShowingDialog) {
+    if (commService.callStatus == CallStatus.ringing && !_isShowingDialog) {
       _isShowingDialog = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _showIncomingDialog(commService);
@@ -50,7 +92,10 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
   }
 
   void _showIncomingDialog(CommunicationService commService) {
-    if (!mounted) return;
+    if (!mounted) {
+      _isShowingDialog = false;
+      return;
+    }
     _dialogClosed = false;
     final hostContext = context;
 
@@ -61,7 +106,7 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
         return Consumer<CommunicationService>(
           builder: (context, cs, _) {
             // Nếu người gọi dập máy giữa chừng, tự động đóng hộp thoại
-            if (cs.callStatus != CallStatus.incomingRinging && !_dialogClosed) {
+            if (cs.callStatus != CallStatus.ringing && !_dialogClosed) {
               _dialogClosed = true;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (Navigator.canPop(ctx)) {
@@ -71,30 +116,34 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
             }
 
             final user = context.read<AuthService>().currentUser;
-            final myRole = (user != null && user.isOperator)
-                ? 'OPERATOR'
-                : 'PASSENGER';
+            final myRole =
+                (user != null && user.isOperator) ? 'OPERATOR' : 'PASSENGER';
 
             return Dialog(
               backgroundColor: const Color(0xFF1E293B),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24)),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // Incoming Call Header Badge
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
                       decoration: BoxDecoration(
                         color: const Color(0xFF10B981).withOpacity(0.15),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
+                        border: Border.all(
+                            color: const Color(0xFF10B981).withOpacity(0.4)),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.phone_in_talk, color: Color(0xFF4ADE80), size: 14),
+                          Icon(Icons.phone_in_talk,
+                              color: Color(0xFF4ADE80), size: 14),
                           SizedBox(width: 6),
                           Text(
                             'CUỘC GỌI ĐẾN',
@@ -117,11 +166,14 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: const Color(0xFF0F172A),
-                        border: Border.all(color: const Color(0xFFF26A21), width: 2),
+                        border: Border.all(
+                            color: const Color(0xFFF26A21), width: 2),
                       ),
                       child: Center(
                         child: Text(
-                          cs.counterpartName.isNotEmpty ? cs.counterpartName[0].toUpperCase() : 'U',
+                          cs.counterpartName.isNotEmpty
+                              ? cs.counterpartName[0].toUpperCase()
+                              : 'U',
                           style: const TextStyle(
                             color: Color(0xFFF26A21),
                             fontSize: 32,
@@ -178,17 +230,21 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
                                   color: const Color(0xFFEF4444),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFFEF4444).withOpacity(0.4),
+                                      color: const Color(0xFFEF4444)
+                                          .withOpacity(0.4),
                                       blurRadius: 10,
                                       offset: const Offset(0, 4),
                                     ),
                                   ],
                                 ),
-                                child: const Icon(Icons.call_end, color: Colors.white, size: 26),
+                                child: const Icon(Icons.call_end,
+                                    color: Colors.white, size: 26),
                               ),
                             ),
                             const SizedBox(height: 8),
-                            const Text('Từ chối', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            const Text('Từ chối',
+                                style: TextStyle(
+                                    color: Colors.white70, fontSize: 12)),
                           ],
                         ),
 
@@ -202,11 +258,9 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
                                 final cName = cs.counterpartName;
                                 final cRole = cs.counterpartRole;
 
-                                // Đóng hộp thoại trước, tránh bị đóng lặp khi trạng thái đổi
                                 _dialogClosed = true;
                                 Navigator.pop(ctx);
 
-                                // Mở màn hình cuộc gọi bằng context của Host (vẫn còn sống)
                                 if (mounted) {
                                   Navigator.of(hostContext).push(
                                     MaterialPageRoute(
@@ -232,17 +286,21 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
                                   color: const Color(0xFF10B981),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFF10B981).withOpacity(0.4),
+                                      color: const Color(0xFF10B981)
+                                          .withOpacity(0.4),
                                       blurRadius: 10,
                                       offset: const Offset(0, 4),
                                     ),
                                   ],
                                 ),
-                                child: const Icon(Icons.call, color: Colors.white, size: 26),
+                                child: const Icon(Icons.call,
+                                    color: Colors.white, size: 26),
                               ),
                             ),
                             const SizedBox(height: 8),
-                            const Text('Nghe máy', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            const Text('Nghe máy',
+                                style: TextStyle(
+                                    color: Colors.white70, fontSize: 12)),
                           ],
                         ),
                       ],
@@ -266,4 +324,3 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
     return widget.child;
   }
 }
-
