@@ -119,6 +119,16 @@ class CommunicationService extends ChangeNotifier {
   String? get selectedCandidateType => _selectedCandidateType;
   bool get hasTurnServer => _hasTurnServer;
   bool get isSocketConnected => _socketConnected;
+  String get connectionStageHint {
+    if (_callStatus != CallStatus.connecting &&
+        _callStatus != CallStatus.reconnecting) {
+      return '';
+    }
+    final ice = (_lastIceState ?? 'new').replaceFirst('RTCIceConnectionState', '');
+    final remote = _iceQueue.isRemoteDescriptionSet ? 'SDP OK' : 'Chờ SDP';
+    final relay = _hasTurnServer ? 'STUN+TURN' : 'STUN';
+    return '$remote • ICE: $ice • $relay';
+  }
   int get callDurationSeconds => _callDurationSeconds;
   bool get isMuted => _isMuted;
   bool get isSpeakerOn => _isSpeakerOn;
@@ -747,7 +757,6 @@ class CommunicationService extends ChangeNotifier {
             appleAudioCategory: AppleAudioCategory.playAndRecord,
             appleAudioCategoryOptions: {
               AppleAudioCategoryOption.allowBluetooth,
-              AppleAudioCategoryOption.allowBluetoothA2DP,
               if (_isSpeakerOn) AppleAudioCategoryOption.defaultToSpeaker,
             },
             appleAudioMode: AppleAudioMode.voiceChat,
@@ -1070,8 +1079,8 @@ class CommunicationService extends ChangeNotifier {
     if (_peerConnection == null) return false;
     try {
       final description = await _peerConnection!.createOffer({
-        'offerToReceiveAudio': 1,
-        'offerToReceiveVideo': 0,
+        'offerToReceiveAudio': true,
+        'offerToReceiveVideo': false,
       });
       await _peerConnection!.setLocalDescription(description);
       await _sendSignal(
@@ -1105,7 +1114,11 @@ class CommunicationService extends ChangeNotifier {
           clientId ?? _myClientId ?? 'client_${DateTime.now().microsecondsSinceEpoch}',
     };
 
-    if (_socket != null && _socketConnected) {
+    // Offer/Answer LUÔN gửi qua HTTP POST để đảm bảo lưu chắc chắn vào DB
+    // (tránh mất gói khi shared hosting cPanel không giữ ổn định WebSocket Socket.IO).
+    // Server sẽ tự lưu DB và broadcast lại qua Socket.IO room.
+    final isCriticalSdp = type == 'offer' || type == 'answer';
+    if (!isCriticalSdp && _socket != null && _socketConnected) {
       try {
         _socket!.emit('call_signal', data);
         return;
@@ -1126,19 +1139,8 @@ class CommunicationService extends ChangeNotifier {
     final bId = _activeBookingId;
     if (bId == null) return;
 
-    // Nếu Socket.IO đang kết nối thì đẩy thẳng tức thời (<30ms)
-    if (_socket != null && _socketConnected) {
-      unawaited(_sendSignal(
-        bId,
-        'candidate',
-        candidatePayload,
-        senderRole: _myRole,
-        clientId: _myClientId,
-      ));
-      return;
-    }
-
-    // Nếu đi qua HTTP (như shared hosting cPanel): gom batch 80ms gửi 1 lần thay vì 15 request lẻ
+    // Luôn gom batch 80ms gửi qua HTTP /signals-batch để lưu chắc chắn vào DB
+    // (server sẽ đồng thời emit qua Socket.IO room, tránh mất candidate trên cPanel multi-worker).
     _pendingOutgoingCandidates.add({
       'signal_type': 'candidate',
       'payload': candidatePayload,
@@ -1330,8 +1332,8 @@ class CommunicationService extends ChangeNotifier {
           await _flushPendingIceCandidates();
 
           final answer = await _peerConnection!.createAnswer({
-            'offerToReceiveAudio': 1,
-            'offerToReceiveVideo': 0,
+            'offerToReceiveAudio': true,
+            'offerToReceiveVideo': false,
           });
           await _peerConnection!.setLocalDescription(answer);
           if (_activeBookingId != null) {

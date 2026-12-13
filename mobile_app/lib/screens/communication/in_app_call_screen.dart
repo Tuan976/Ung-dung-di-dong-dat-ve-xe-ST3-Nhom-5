@@ -314,6 +314,19 @@ class _InAppCallScreenState extends State<InAppCallScreen>
                           ],
                         ),
                       ),
+                      if ((status == CallStatus.connecting ||
+                              status == CallStatus.reconnecting) &&
+                          commService.connectionStageHint.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          commService.connectionStageHint,
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                       if (status == CallStatus.failed &&
                           commService.lastErrorMessage != null) ...[
                         const SizedBox(height: 14),

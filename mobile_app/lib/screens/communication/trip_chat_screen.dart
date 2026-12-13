@@ -148,9 +148,9 @@ class _TripChatScreenState extends State<TripChatScreen> {
 
   void _startInAppCall() {
     final user = context.read<AuthService>().currentUser;
-    final isDriverOrStaff = user != null && (user.isDriver || user.isStaff);
-    final callerRole = isDriverOrStaff ? 'OPERATOR' : 'PASSENGER';
-    final callerName = user?.name ?? (isDriverOrStaff ? 'Tài xế' : 'Hành khách');
+    final isOperator = user != null && user.isOperator;
+    final callerRole = isOperator ? 'OPERATOR' : 'PASSENGER';
+    final callerName = user?.name ?? (isOperator ? 'Tài xế' : 'Hành khách');
 
     final commService = context.read<CommunicationService>();
     commService.initiateCall(
@@ -175,8 +175,8 @@ class _TripChatScreenState extends State<TripChatScreen> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthService>().currentUser;
-    final isDriverOrStaff = user != null && (user.isDriver || user.isStaff);
-    final myRole = isDriverOrStaff ? 'OPERATOR' : 'PASSENGER';
+    final isOperator = user != null && user.isOperator;
+    final myRole = isOperator ? 'OPERATOR' : 'PASSENGER';
 
     return Scaffold(
       backgroundColor: bgOverall,
