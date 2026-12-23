@@ -10,6 +10,7 @@ import '../../core/constants/app_colors.dart';
 import '../../services/company_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/communication_service.dart';
+import '../../services/voice_assistant_service.dart';
 import '../communication/trip_chat_screen.dart';
 import '../communication/in_app_call_screen.dart';
 
@@ -46,6 +47,8 @@ class _LivePassengerRadarScreenState extends State<LivePassengerRadarScreen>
 
   Map<String, dynamic>? _selectedPassenger;
   String _filterMode = 'ALL'; // ALL, SHARING, PENDING, BOARDED
+  bool _voiceAlertEnabled = true;
+  final _voice = VoiceAssistantService.instance;
 
   static const Color brandOrange = AppColors.primary;
 
@@ -65,7 +68,27 @@ class _LivePassengerRadarScreenState extends State<LivePassengerRadarScreen>
   void dispose() {
     _refreshTimer?.cancel();
     _gpsTimer?.cancel();
+    _voice.stopSpeaking();
+    _voice.resetRadarAnnouncements();
     super.dispose();
+  }
+
+  void _checkAndAnnounceNearbyPassenger() {
+    if (!_voiceAlertEnabled || !mounted) return;
+    final nearest = _getNearestPendingPassenger();
+    if (nearest == null) return;
+    final dist = (nearest['_live_distance_m'] as num?)?.toDouble();
+    final bookingId = nearest['id'] is int
+        ? nearest['id'] as int
+        : int.tryParse('${nearest['id'] ?? ''}');
+    if (dist == null || bookingId == null || dist > 600) return;
+
+    _voice.announceNearbyPassenger(
+      bookingId: bookingId,
+      passengerName: (nearest['name'] ?? 'Hành khách').toString(),
+      seat: (nearest['seat'] ?? '').toString(),
+      distanceMeters: dist,
+    );
   }
 
   Future<void> _startDriverGpsTracking() async {
@@ -141,6 +164,7 @@ class _LivePassengerRadarScreenState extends State<LivePassengerRadarScreen>
           );
         }
       });
+      _checkAndAnnounceNearbyPassenger();
     } else if (!silent && mounted) {
       setState(() => _isLoading = false);
     }
@@ -466,6 +490,24 @@ class _LivePassengerRadarScreenState extends State<LivePassengerRadarScreen>
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: _voiceAlertEnabled
+                ? 'Tắt cảnh báo giọng nói khách ở gần'
+                : 'Bật cảnh báo giọng nói khách ở gần',
+            icon: Icon(
+              _voiceAlertEnabled ? Icons.record_voice_over_rounded : Icons.voice_over_off_rounded,
+              color: _voiceAlertEnabled ? AppColors.primary : AppColors.textSecondary,
+            ),
+            onPressed: () {
+              setState(() => _voiceAlertEnabled = !_voiceAlertEnabled);
+              if (_voiceAlertEnabled) {
+                _voice.speak('Đã bật cảnh báo giọng nói khi hành khách ở gần.');
+                _checkAndAnnounceNearbyPassenger();
+              } else {
+                _voice.stopSpeaking();
+              }
+            },
+          ),
           IconButton(
             tooltip: 'Làm mới vị trí',
             icon: const Icon(Icons.refresh, color: AppColors.textPrimary),

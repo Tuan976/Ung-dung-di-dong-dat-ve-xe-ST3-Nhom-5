@@ -46,7 +46,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Ứng dụng cần quyền sử dụng Camera để chụp vé xe và nhận diện điểm đón bằng AI.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Ứng dụng cần quyền sử dụng Micro để thực hiện cuộc gọi thoại trực tiếp giữa nhà xe và hành khách.</string>
+	<string>Ứng dụng cần quyền sử dụng Micro để thực hiện cuộc gọi thoại trực tiếp và trò chuyện bằng giọng nói với Trợ lý Triply.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Ứng dụng cần quyền nhận diện giọng nói tiếng Việt để bạn trò chuyện trực tiếp với Trợ lý Triply.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

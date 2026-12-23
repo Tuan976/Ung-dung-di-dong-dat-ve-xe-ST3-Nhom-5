@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/api_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/assistant_service.dart';
+import '../../services/voice_assistant_service.dart';
 
 part 'assistant_checkout.dart';
 part 'assistant_forms.dart';
@@ -41,6 +42,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
   bool _busy = false;
   bool _gemini = false;
   bool _settingsError = false;
+  bool _voiceAutoSpeak = true;
+  bool _isListening = false;
+  final _voice = VoiceAssistantService.instance;
 
   @override
   void initState() {
@@ -50,9 +54,60 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   @override
   void dispose() {
+    _voice.stopListening();
+    _voice.stopSpeaking();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleVoiceListening() async {
+    if (_busy || _booking) return;
+    if (_isListening) {
+      await _voice.stopListening();
+      if (mounted) {
+        setState(() => _isListening = false);
+        if (_input.text.trim().isNotEmpty) {
+          _sendText();
+        }
+      }
+      return;
+    }
+
+    setState(() => _isListening = true);
+    final started = await _voice.startListening(
+      onResult: (recognized, isFinal) {
+        if (!mounted) return;
+        setState(() {
+          _input.text = recognized;
+          _input.selection = TextSelection.fromPosition(
+            TextPosition(offset: _input.text.length),
+          );
+          if (isFinal) _isListening = false;
+        });
+        if (isFinal && recognized.isNotEmpty) {
+          _sendText();
+        }
+      },
+      onDone: () {
+        if (mounted && _isListening) {
+          setState(() => _isListening = false);
+        }
+      },
+      onError: (err) {
+        if (!mounted) return;
+        setState(() => _isListening = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(err),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      },
+    );
+    if (!started && mounted) {
+      setState(() => _isListening = false);
+    }
   }
 
   Future<void> _loadSettings() async {
@@ -101,6 +156,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ..clear()
             ..add({'response': _greeting});
           _input.clear();
+          _voice.stopSpeaking();
         } else {
           _messages.add(reply);
         }
@@ -110,6 +166,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 ? reply
                 : null;
       });
+      if (_voiceAutoSpeak && action['action'] != 'reset') {
+        final replyText = (reply['response'] as String? ?? '').trim();
+        if (replyText.isNotEmpty) {
+          _voice.speak(replyText);
+        }
+      }
     } on AssistantException catch (error) {
       if (!mounted) return;
       setState(
@@ -334,6 +396,32 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: _voiceAutoSpeak ? 'Tắt đọc phản hồi AI' : 'Bật đọc phản hồi AI',
+            onPressed: () {
+              setState(() => _voiceAutoSpeak = !_voiceAutoSpeak);
+              if (!_voiceAutoSpeak) {
+                _voice.stopSpeaking();
+              }
+            },
+            icon: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: _voiceAutoSpeak ? AppColors.primaryLight : AppColors.surfaceSecondary,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: _voiceAutoSpeak
+                      ? _brandOrange.withValues(alpha: 0.35)
+                      : AppColors.border,
+                ),
+              ),
+              child: Icon(
+                _voiceAutoSpeak ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                size: 18,
+                color: _voiceAutoSpeak ? _brandOrange : AppColors.textSecondary,
+              ),
+            ),
+          ),
+          IconButton(
             tooltip: 'Cuộc trò chuyện mới',
             onPressed: enabled ? () => _send({'action': 'reset'}) : null,
             icon: Container(
@@ -491,10 +579,65 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Modern Input Bar
+                  // Modern Input Bar with Voice Chat Mic
+                  if (_isListening)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.graphic_eq_rounded, size: 16, color: AppColors.error),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Đang nghe giọng nói tiếng Việt… Hãy nói yêu cầu đặt vé của bạn',
+                                style: TextStyle(
+                                  color: AppColors.error,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
+                      SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: IconButton(
+                          style: IconButton.styleFrom(
+                            backgroundColor: _isListening
+                                ? AppColors.error
+                                : AppColors.primaryLight,
+                            foregroundColor: _isListening ? Colors.white : _brandOrange,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: _isListening
+                                    ? AppColors.error
+                                    : _brandOrange.withValues(alpha: 0.3),
+                              ),
+                            ),
+                          ),
+                          tooltip: _isListening ? 'Dừng nghe & gửi' : 'Nói bằng giọng nói',
+                          onPressed: enabled ? _toggleVoiceListening : null,
+                          icon: Icon(
+                            _isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                            size: 21,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
@@ -681,14 +824,48 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         ),
                       ],
                     ),
-                    child: Text(
-                      responseText,
-                      style: TextStyle(
-                        color: user ? Colors.white : AppColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: user ? FontWeight.w500 : FontWeight.w400,
-                        height: 1.45,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          responseText,
+                          style: TextStyle(
+                            color: user ? Colors.white : AppColors.textPrimary,
+                            fontSize: 14,
+                            fontWeight: user ? FontWeight.w500 : FontWeight.w400,
+                            height: 1.45,
+                          ),
+                        ),
+                        if (!user) ...[
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => _voice.speak(responseText),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.volume_up_rounded, size: 14, color: _brandOrange),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Nghe',
+                                      style: TextStyle(
+                                        color: _brandOrange,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),

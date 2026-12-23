@@ -7,7 +7,9 @@ import {
   CircleHelp,
   LoaderCircle,
   MapPin,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   RotateCcw,
   Search,
   Sparkles,
@@ -461,6 +463,7 @@ function BookingForm({ checkout, onDone, onBack }) {
 export default function Chatbot() {
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [messages, setMessages] = useState([initialMessage]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -540,6 +543,7 @@ export default function Chatbot() {
 
   function close() {
     setOpen(false);
+    setExpanded(false);
     toggle.current?.focus();
   }
 
@@ -550,17 +554,31 @@ export default function Chatbot() {
 
   return (
     <div className="fixed bottom-4 right-4 z-[1100] sm:bottom-6 sm:right-6">
+      {open && expanded && (
+        <div
+          className="fixed inset-0 z-[1099] bg-[#202938]/35 backdrop-blur-[2px]"
+          onClick={() => setExpanded(false)}
+          aria-hidden="true"
+        />
+      )}
       {open && (
         <section
           id="triply-assistant"
           aria-label="Trợ lý Triply"
           onKeyDown={event => {
-            if (event.key === 'Escape') close();
+            if (event.key === 'Escape') {
+              if (expanded) setExpanded(false);
+              else close();
+            }
           }}
-          className="absolute bottom-[4.25rem] right-0 flex h-[min(660px,calc(100dvh-6rem))] w-[min(430px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#E7EAF0] bg-[#F7F8FA] shadow-2xl"
+          className={
+            expanded
+              ? 'fixed inset-3 z-[1101] mx-auto flex max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#E7EAF0] bg-[#F7F8FA] shadow-2xl transition-all duration-200 sm:inset-6 md:inset-8'
+              : 'absolute bottom-[4.25rem] right-0 flex h-[min(660px,calc(100dvh-6rem))] w-[min(430px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#E7EAF0] bg-[#F7F8FA] shadow-2xl transition-all duration-200'
+          }
         >
           {/* Clean White Modern Header */}
-          <header className="flex shrink-0 items-center gap-3 border-b border-[#E7EAF0] bg-white px-4 py-3.5 text-[#202938]">
+          <header className="flex shrink-0 items-center gap-2.5 border-b border-[#E7EAF0] bg-white px-4 py-3.5 text-[#202938]">
             <span className="grid size-10 place-items-center rounded-xl bg-[#FFF1E6] text-[#FF6B00] border border-[#FF6B00]/20">
               <Bus size={21} />
             </span>
@@ -573,6 +591,15 @@ export default function Chatbot() {
             </div>
             <button
               type="button"
+              title={expanded ? 'Thu nhỏ khung chat' : 'Phóng to khung chat'}
+              aria-label={expanded ? 'Thu nhỏ khung chat' : 'Phóng to khung chat'}
+              className="rounded-xl border border-[#E7EAF0] bg-[#F7F8FA] p-2 text-[#202938] transition hover:border-[#FF6B00] hover:text-[#FF6B00]"
+              onClick={() => setExpanded(current => !current)}
+            >
+              {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+            <button
+              type="button"
               title="Cuộc trò chuyện mới"
               aria-label="Cuộc trò chuyện mới"
               disabled={busy || panel?.type === 'checkout'}
@@ -583,6 +610,7 @@ export default function Chatbot() {
             </button>
             <button
               type="button"
+              title="Đóng trợ lý"
               aria-label="Đóng trợ lý"
               className="rounded-xl border border-[#E7EAF0] bg-[#F7F8FA] p-2 text-[#202938] transition hover:border-[#FF6B00] hover:text-[#FF6B00]"
               onClick={close}

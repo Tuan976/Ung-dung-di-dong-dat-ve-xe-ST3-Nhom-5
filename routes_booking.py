@@ -574,7 +574,7 @@ def register_booking_routes(app):
         _normalize_booking_for_display(booking)
 
         document = Document()
-        document.add_heading('VÉ XE ĐIỆN TỬ - HUTECH BUS', 0)
+        document.add_heading('VÉ XE ĐIỆN TỬ - TRIPLY', 0)
 
         p = document.add_paragraph()
         p.add_run(f'Mã vé: #{booking.id}').bold = True
@@ -597,7 +597,7 @@ def register_booking_routes(app):
 
         document.add_paragraph().add_run(f'\nGiá vé: {"{:,.0f}".format(booking.ticket_price)} VNĐ').bold = True
         document.add_paragraph(f'Trạng thái: {booking.payment_status}').italic = True
-        document.add_paragraph('\nCảm ơn quý khách đã sử dụng dịch vụ Hutech Bus!')
+        document.add_paragraph('\nCảm ơn quý khách đã sử dụng dịch vụ TRIPLY!')
 
         f = io.BytesIO()
         document.save(f)

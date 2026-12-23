@@ -181,7 +181,7 @@ def handle_message(message, state, locations):
         save_state({})
         return reply('Mình đã bắt đầu cuộc tìm kiếm mới.', panel='search')
     if normalized in ('trang chu', 've trang chu'):
-        return reply('Đây là trang chủ HUTECH BUS.', links=[link('Mở trang chủ', '/')])
+        return reply('Đây là trang chủ TRIPLY.', links=[link('Mở trang chủ', '/')])
     if re.search(r'\b(huy ve|doi ve|hoan ve|hoan tien)\b', normalized):
         if 'huy ve' in normalized:
             return own_tickets(passenger(), code)
@@ -198,9 +198,9 @@ def handle_message(message, state, locations):
         return own_tickets(passenger())
     for phrase, label, slug in POLICY_LINKS:
         if phrase in normalized:
-            return reply(f'Mình đã tìm trang {label.lower()} của HUTECH BUS.', links=[link(label, f'/thong-tin/{slug}')])
+            return reply(f'Mình đã tìm trang {label.lower()} của TRIPLY.', links=[link(label, f'/thong-tin/{slug}')])
     if re.search(r'\b(hotline|tong dai|lien he|nhan vien|ho tro)\b', normalized):
-        return reply('Bạn có thể xem các kênh hỗ trợ của HUTECH BUS tại đây.', links=[link('Liên hệ hỗ trợ', '/thong-tin/giai-quyet-khieu-nai')])
+        return reply('Bạn có thể xem các kênh hỗ trợ của TRIPLY tại đây.', links=[link('Liên hệ hỗ trợ', '/thong-tin/giai-quyet-khieu-nai')])
     if re.search(r'\b(thanh toan|chuyen khoan|payos)\b', normalized):
         return reply(
             'Bạn chọn phương thức ở bước đặt vé. Với thanh toán trực tuyến, cổng thanh toán sẽ mở để bạn hoàn tất.',
@@ -214,7 +214,7 @@ def handle_message(message, state, locations):
             target = '/auth?mode=register'
         return reply('Mình có thể mở đúng trang tài khoản cho bạn.', links=[link('Mở trang tài khoản', target)])
     if re.search(r'\b(hanh ly|doi tra|cau hoi|tre em|in ve|len xe)\b', normalized):
-        return reply('Bạn có thể xem giải đáp của HUTECH BUS hoặc liên hệ hỗ trợ.', links=[
+        return reply('Bạn có thể xem giải đáp của TRIPLY hoặc liên hệ hỗ trợ.', links=[
             link('Câu hỏi thường gặp', '/thong-tin/faq'),
             link('Liên hệ hỗ trợ', '/thong-tin/giai-quyet-khieu-nai'),
         ])

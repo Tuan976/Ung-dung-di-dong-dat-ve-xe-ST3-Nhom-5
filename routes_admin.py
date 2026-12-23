@@ -374,7 +374,7 @@ def register_admin_routes(app):
                 'id': b.id,
                 'license_plate': b.license_plate,
                 'type': b.bus_type,
-                'color': b.color or 'Xanh HUTECH',
+                'color': b.color or 'Cam TRIPLY',
                 'total_seats': b.total_seats
             } for b in buses])
         except Exception as e:
@@ -395,7 +395,7 @@ def register_admin_routes(app):
             if action == 'POST':
                 license_plate = data.get('license_plate')
                 bus_type = data.get('bus_type')
-                color = data.get('color', 'Xanh HUTECH')
+                color = data.get('color', 'Cam TRIPLY')
                 try:
                     total_seats = int(data.get('total_seats', 34))
                 except:
@@ -1330,7 +1330,7 @@ def register_admin_routes(app):
                         </div>
                         <div style="padding: 30px; line-height: 1.6; color: #333;">
                             <p>Xin chào <strong>{b.passenger_name}</strong>,</p>
-                            <p>HUTECH BUS xin chân thành xin lỗi vì sự cố kỹ thuật xảy ra với xe <strong>{old_bus_plate}</strong> trên chuyến đi của bạn.</p>
+                            <p>TRIPLY xin chân thành xin lỗi vì sự cố kỹ thuật xảy ra với xe <strong>{old_bus_plate}</strong> trên chuyến đi của bạn.</p>
                             <p>Để đảm bảo hành trình không bị gián đoạn, chúng tôi đã điều động xe thay thế:</p>
                             <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 20px 0;">
                                 <p style="margin: 5px 0;"><strong>Xe mới:</strong> {new_bus_plate}</p>
@@ -1339,7 +1339,7 @@ def register_admin_routes(app):
                             </div>
                             <p>Rất mong quý khách thông cảm cho sự bất tiện này. Chúc quý khách một chuyến đi an toàn.</p>
                             <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
-                            <p style="font-size: 12px; color: #999; text-align: center;">Đây là email tự động từ hệ thống quản lý HUTECH BUS.</p>
+                            <p style="font-size: 12px; color: #999; text-align: center;">Đây là email tự động từ hệ thống quản lý TRIPLY.</p>
                         </div>
                     </div>
                     """
@@ -1870,7 +1870,7 @@ def register_admin_routes(app):
         company_id = session['company_id']
         license_plate = request.form.get('license_plate')
         bus_type = request.form.get('bus_type')
-        color = request.form.get('color', 'Học phí HUTECH')
+        color = request.form.get('color', 'Cam TRIPLY')
         total_seats = int(request.form.get('total_seats'))
     
         # Sophisticated Seat Map Generation

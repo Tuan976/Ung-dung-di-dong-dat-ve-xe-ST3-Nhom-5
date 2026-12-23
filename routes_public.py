@@ -232,7 +232,7 @@ def trip_details(trip_id):
     occupied_seats = [_seat_key(booking.seat_number) for booking in _occupied_seat_query(trip_id, _now())]
     seat_map = trip_seat_map(trip, occupied_seats)
     bus_type = trip.bus.bus_type if trip.bus else "Giường nằm"
-    company_name = "Hutech Bus"
+    company_name = "TRIPLY"
     if trip.bus and trip.bus.company:
         company_name = trip.bus.company.name
 
@@ -354,7 +354,7 @@ def book_trip(data, user_id=None):
             payment_data = PaymentData(
                 orderCode=order_code,
                 amount=total_amount,
-                description=f"Thanh toan Hutech Bus",
+                description=f"Thanh toan TRIPLY",
                 items=[item],
                 cancelUrl=f"{domain}/api/payos/cancel/{order_code}?redirect={react_domain}/",
                 returnUrl=f"{react_domain}/check-ticket?phone={phone}&code={booked_ticket_codes[0]}"
@@ -655,7 +655,7 @@ def register_public_routes(app):
                 try:
                     # Defensive data gathering
                     bus_type = t.bus.bus_type if t.bus else "Ghế ngồi"
-                    company_name = "Hutech Bus"
+                    company_name = "TRIPLY"
                     if t.bus and t.bus.company:
                         company_name = t.bus.company.name
                     

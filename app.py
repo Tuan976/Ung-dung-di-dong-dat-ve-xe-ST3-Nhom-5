@@ -39,7 +39,7 @@ app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))
 app.config['MAIL_USE_TLS'] = os.getenv('MAIL_USE_TLS', 'True') == 'True'
 app.config['MAIL_USERNAME'] = os.getenv('MAIL_USERNAME')
 app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
-app.config['MAIL_DEFAULT_SENDER'] = (os.getenv('MAIL_DEFAULT_SENDER_NAME', 'HUTECH BUS'), os.getenv('MAIL_DEFAULT_SENDER_EMAIL'))
+app.config['MAIL_DEFAULT_SENDER'] = (os.getenv('MAIL_DEFAULT_SENDER_NAME', 'TRIPLY'), os.getenv('MAIL_DEFAULT_SENDER_EMAIL'))
 app.config['PAYOS_CLIENT_ID'] = os.getenv('PAYOS_CLIENT_ID')
 app.config['PAYOS_API_KEY'] = os.getenv('PAYOS_API_KEY')
 app.config['PAYOS_CHECKSUM_KEY'] = os.getenv('PAYOS_CHECKSUM_KEY')

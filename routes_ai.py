@@ -102,7 +102,7 @@ def _trip_to_option(trip):
         'trip_id': trip.id,
         'start_point': trip.route.start_point,
         'end_point': trip.route.end_point,
-        'company_name': trip.route.company.name if trip.route.company else 'HUTECH BUS',
+        'company_name': trip.route.company.name if trip.route.company else 'TRIPLY',
         'route_text': f"{trip.route.start_point} → {trip.route.end_point}",
         'time_text': trip.departure_time.strftime('%H:%M %d/%m/%Y'),
         'available_seats': _available_seats_for_trip(trip),

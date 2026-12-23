@@ -171,14 +171,14 @@ def register_auth_routes(app):
                 session['reset_otp'] = otp
                 session['reset_expiry'] = time.time() + 300 # 5 minutes
             
-                msg = Message('Mã xác thực OTP - HUTECH BUS', recipients=[email])
+                msg = Message('Mã xác thực OTP - TRIPLY', recipients=[email])
                 msg.body = f'Xin chào {user.name},\n\nMã xác thực (OTP) để đặt lại mật khẩu của bạn là: {otp}\n\nMã này sẽ hết hạn sau 5 phút. Vui lòng không chia sẻ cho bất kỳ ai.'
             
                 # HTML Email Template
                 msg.html = f"""
                 <div style="font-family: 'Helvetica', 'Arial', sans-serif; max-width: 600px; margin: 0 auto; background-color: #F9F6F2; padding: 40px; border-radius: 16px;">
                     <div style="text-align: center; margin-bottom: 30px;">
-                        <h2 style="color: #B8641A; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -1px;">HUTECH BUS</h2>
+                        <h2 style="color: #FF6B00; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -1px;">TRIPLY</h2>
                     </div>
                 
                     <div style="background-color: #FFFFFF; padding: 40px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
@@ -190,7 +190,7 @@ def register_auth_routes(app):
                         </p>
                     
                         <div style="text-align: center; margin: 32px 0;">
-                            <span style="display: inline-block; background-color: #FFF0E6; color: #B8641A; font-size: 32px; font-weight: 700; padding: 16px 32px; border-radius: 8px; letter-spacing: 8px; border: 1px dashed #B8641A;">
+                            <span style="display: inline-block; background-color: #FFF0E6; color: #FF6B00; font-size: 32px; font-weight: 700; padding: 16px 32px; border-radius: 8px; letter-spacing: 8px; border: 1px dashed #FF6B00;">
                                 {otp}
                             </span>
                         </div>
@@ -207,7 +207,7 @@ def register_auth_routes(app):
                     </div>
                 
                     <div style="text-align: center; margin-top: 24px; color: #999; font-size: 12px;">
-                        &copy; 2026 HUTECH BUS Transport Service.
+                        &copy; 2026 TRIPLY Mobility Platform.
                     </div>
                 </div>
                 """
@@ -409,11 +409,11 @@ def register_auth_routes(app):
             'role': role
         }
         
-        msg = Message('Mã xác thực OTP - HUTECH BUS', recipients=[email])
+        msg = Message('Mã xác thực OTP - TRIPLY', recipients=[email])
         msg.html = f"""
         <div style="font-family: 'Helvetica', 'Arial', sans-serif; max-width: 600px; margin: 0 auto; background-color: #F9F6F2; padding: 40px; border-radius: 16px;">
             <div style="text-align: center; margin-bottom: 30px;">
-                <h2 style="color: #B8641A; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -1px;">HUTECH BUS</h2>
+                <h2 style="color: #FF6B00; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -1px;">TRIPLY</h2>
             </div>
             <div style="background-color: #FFFFFF; padding: 40px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
                 <p style="color: #6B5D4F; font-size: 16px; margin-top: 0;">Xin chào <strong>{user.name}</strong>,</p>
@@ -422,7 +422,7 @@ def register_auth_routes(app):
                     Sử dụng mã OTP dưới đây để hoàn tất quá trình xác thực:
                 </p>
                 <div style="text-align: center; margin: 32px 0;">
-                    <span style="display: inline-block; background-color: #FFF0E6; color: #B8641A; font-size: 32px; font-weight: 700; padding: 16px 32px; border-radius: 8px; letter-spacing: 8px; border: 1px dashed #B8641A;">
+                    <span style="display: inline-block; background-color: #FFF0E6; color: #FF6B00; font-size: 32px; font-weight: 700; padding: 16px 32px; border-radius: 8px; letter-spacing: 8px; border: 1px dashed #FF6B00;">
                         {otp}
                     </span>
                 </div>
