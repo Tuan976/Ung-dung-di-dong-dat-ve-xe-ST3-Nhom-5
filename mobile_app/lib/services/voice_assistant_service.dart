@@ -26,6 +26,10 @@ class VoiceAssistantService {
   final Map<int, DateTime> _lastAnnouncedAt = {};
   final Map<int, double> _lastAnnouncedDistance = {};
 
+  // Anti-spam tracking for passenger bus-approaching voice alerts
+  final Map<int, DateTime> _lastBusAnnouncedAt = {};
+  final Map<int, double> _lastBusAnnouncedDistance = {};
+
   bool get isSpeaking => _isSpeaking;
   bool get isListening => _isListening;
   bool get hasVietnameseTtsVoice => _viVoiceBound;
@@ -345,5 +349,55 @@ class VoiceAssistantService {
   void resetRadarAnnouncements() {
     _lastAnnouncedAt.clear();
     _lastAnnouncedDistance.clear();
+  }
+
+  /// Cảnh báo bằng giọng nói qua loa cho hành khách khi xe sắp tới điểm đón (≤ 1000m).
+  Future<bool> announceBusApproaching({
+    required int bookingId,
+    required String licensePlate,
+    required double distanceMeters,
+    int? etaMinutes,
+    bool force = false,
+  }) async {
+    final now = DateTime.now();
+    final lastTime = _lastBusAnnouncedAt[bookingId];
+    final lastDist = _lastBusAnnouncedDistance[bookingId];
+
+    if (!force && lastTime != null) {
+      final elapsedSec = now.difference(lastTime).inSeconds;
+      final enteredUrgentZone =
+          lastDist != null && lastDist > 150 && distanceMeters <= 150 && elapsedSec >= 12;
+      final movedMuchCloser =
+          lastDist != null && (lastDist - distanceMeters) >= 250 && elapsedSec >= 20;
+      if (elapsedSec < 60 && !enteredUrgentZone && !movedMuchCloser) {
+        return false;
+      }
+    }
+
+    _lastBusAnnouncedAt[bookingId] = now;
+    _lastBusAnnouncedDistance[bookingId] = distanceMeters;
+
+    final roundedDist = distanceMeters < 50
+        ? distanceMeters.round()
+        : (distanceMeters / 10).round() * 10;
+    final cleanPlate = licensePlate.trim();
+    final platePart =
+        (cleanPlate.isEmpty || cleanPlate.toLowerCase().contains('chưa'))
+            ? ''
+            : ' biển số $cleanPlate';
+    final etaPart =
+        (etaMinutes != null && etaMinutes > 0) ? ', dự kiến khoảng $etaMinutes phút nữa' : '';
+
+    final announcement = distanceMeters <= 150
+        ? 'Chú ý! Xe khách$platePart đang ở rất gần điểm đón của bạn, chỉ còn cách $roundedDist mét. Vui lòng chuẩn bị ra xe!'
+        : 'Thông báo, xe khách$platePart sắp tới điểm đón, cách bạn khoảng $roundedDist mét$etaPart. Vui lòng chú ý chuẩn bị!';
+
+    await speak(announcement);
+    return true;
+  }
+
+  void resetBusApproachAnnouncements() {
+    _lastBusAnnouncedAt.clear();
+    _lastBusAnnouncedDistance.clear();
   }
 }

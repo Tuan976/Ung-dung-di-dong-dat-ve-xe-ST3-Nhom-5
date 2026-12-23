@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../services/booking_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/communication_service.dart';
+import '../../services/voice_assistant_service.dart';
 import '../communication/trip_chat_screen.dart';
 import '../communication/in_app_call_screen.dart';
 
@@ -37,6 +38,8 @@ class _PassengerLiveTrackingScreenState extends State<PassengerLiveTrackingScree
   LatLng? _passengerPos;
   bool _isSharingLocation = false;
   bool _isTogglingShare = false;
+  bool _voiceAlertEnabled = true;
+  final _voice = VoiceAssistantService.instance;
 
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
@@ -63,6 +66,8 @@ class _PassengerLiveTrackingScreenState extends State<PassengerLiveTrackingScree
   void dispose() {
     _pollingTimer?.cancel();
     _pulseController.dispose();
+    _voice.stopSpeaking();
+    _voice.resetBusApproachAnnouncements();
     super.dispose();
   }
 
@@ -127,6 +132,34 @@ class _PassengerLiveTrackingScreenState extends State<PassengerLiveTrackingScree
     }
 
     _isSharingLocation = data['is_sharing_location'] == true;
+    _checkAndAnnounceBusApproaching(data);
+  }
+
+  void _checkAndAnnounceBusApproaching(Map<String, dynamic> data) {
+    if (!_voiceAlertEnabled || !mounted) return;
+    if (data['boarding_status'] == 'BOARDED') return;
+
+    double? dist = (data['distance_meters'] as num?)?.toDouble();
+    if (dist == null && _busPos != null && _passengerPos != null) {
+      dist = Geolocator.distanceBetween(
+        _busPos!.latitude,
+        _busPos!.longitude,
+        _passengerPos!.latitude,
+        _passengerPos!.longitude,
+      );
+    }
+    if (dist == null || dist > 1000) return;
+
+    final trip = data['trip'] as Map<String, dynamic>?;
+    final plate = (trip?['license_plate'] ?? '').toString();
+    final eta = (data['eta_minutes'] as num?)?.round();
+
+    _voice.announceBusApproaching(
+      bookingId: widget.bookingId,
+      licensePlate: plate,
+      distanceMeters: dist,
+      etaMinutes: eta,
+    );
   }
 
   Future<void> _toggleShareLocation() async {
@@ -371,6 +404,28 @@ class _PassengerLiveTrackingScreenState extends State<PassengerLiveTrackingScree
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: _voiceAlertEnabled
+                ? 'Tắt thông báo giọng nói khi xe tới gần'
+                : 'Bật thông báo giọng nói khi xe tới gần',
+            icon: Icon(
+              _voiceAlertEnabled
+                  ? Icons.record_voice_over_rounded
+                  : Icons.voice_over_off_rounded,
+              color: _voiceAlertEnabled ? const Color(0xFFFF6B00) : Colors.white54,
+            ),
+            onPressed: () {
+              setState(() => _voiceAlertEnabled = !_voiceAlertEnabled);
+              if (_voiceAlertEnabled) {
+                _voice.speak('Đã bật thông báo giọng nói khi xe sắp tới gần.');
+                if (_trackingData != null) {
+                  _checkAndAnnounceBusApproaching(_trackingData!);
+                }
+              } else {
+                _voice.stopSpeaking();
+              }
+            },
+          ),
           IconButton(
             tooltip: 'Làm mới',
             icon: const Icon(Icons.refresh, color: Colors.white),
